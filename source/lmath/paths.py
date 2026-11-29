@@ -27,6 +27,9 @@ def data_dir() -> str:
     """The data folder next to the program (or $LMATH_DATA), falling back to ~/.lmath if read-only."""
     override = os.environ.get("LMATH_DATA")
     primary = override if override else os.path.join(app_dir(), "data")
+    if not override and getattr(sys, "frozen", False) and sys.platform == "darwin" and ".app/" in sys.executable:
+        # inside lmath.app: keep saved functions outside the bundle so updating or deleting the app never loses them
+        primary = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "lmath", "data")
     if _writable(primary):
         return primary
     fallback = os.path.join(os.path.expanduser("~"), ".lmath", "data")

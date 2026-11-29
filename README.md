@@ -25,7 +25,7 @@ lmath> plot x^2-4x+3        (opens an interactive graph; intercepts and vertex a
 
 Covers Algebra 1 & 2, Geometry, conic sections, trig, Pre-Calc, Calculus, linear algebra, statistics, number theory, physics/chemistry helpers, finance, unit conversion, and practice worksheets.
 
-**Try it without installing:** the project website runs the real engine in your browser (Pyodide).
+**Try it without installing:** the project website runs the real engine in your browser (Pyodide). **Other programs** can use it too, through the HTTP API in [API.md](API.md).
 
 ## Install
 
@@ -34,8 +34,10 @@ Download from the **Releases** page:
 | | |
 |---|---|
 | Windows | `lmath-<version>-setup.exe` (installer) or `…-windows.zip` (portable) |
-| Mac (Apple Silicon) | `…-macos.zip` → unzip → double-click **Open lmath.command** |
+| Mac (Apple Silicon) | `lmath-<version>-macos.dmg` → open it → drag **lmath** to Applications (see the note below the table) |
 | From source | `pip install -r requirements.txt` then `python source/engine.py` |
+
+The Mac app isn't signed by Apple, so macOS asks before the first launch: open lmath once, then **System Settings → Privacy & Security → Open Anyway**. It opens a Terminal window (lmath is a text program), and your saved functions are kept in `~/Library/Application Support/lmath`.
 
 ## Using it
 
@@ -65,6 +67,8 @@ source/
     commands/          algebra, algebra2, geometry, conics, trig, calculus, linalg, stats, …
     assets/            grapher.js/.css — the interactive graph (shared by app and website)
     webapi.py          what the website calls
+    results.py         machine-readable results (used by the API)
+  lmath_api/           the Flask Blueprint API: keys, sessions, safe worker process (see API.md)
   make_icons.py        draws the icon (.ico/.icns/.png + website logo)
   make_web.py          builds docs/assets (package zip, command list)
   lmath.spec           PyInstaller recipe        installer.iss   Inno Setup installer
@@ -98,20 +102,21 @@ It then appears in `help`, in typo suggestions, and on the website's cheat sheet
 ### Build
 
 ```bash
-python build.py        # Windows → release/…-setup.exe + …-windows.zip   Mac/Linux → release/…-macos.zip
-python unbuild.py      # delete build leftovers (build/, dist/, release/, .venv)
-python unbuild.py --all  # …and delete this whole folder, but only if everything is committed AND pushed
+python build.py        # Windows → releases/…-setup.exe + …-windows.zip   Mac → releases/…-macos.dmg (Linux → .tar.gz)
+python unbuild.py --clean   # delete build leftovers only (build/, dist/, releases/)
+python unbuild.py           # delete EVERYTHING (this whole folder) — only if all work is committed AND pushed
 ```
 
-`build.bat` installs Inno Setup with `winget` if it's missing, and leaves only the finished files in `release/`.
+`build.bat` installs Inno Setup with `winget` if it's missing, and leaves only the finished files in `releases/`.
 
 ### Release & website (GitHub)
 
-1. Repository → **Settings → Pages → Source: GitHub Actions** (one time).
-2. Change `__version__` in `source/lmath/__init__.py`, commit, push.
-3. To publish downloads: `git tag v4.0.1 && git push --tags`. The workflow tests, builds Windows and Mac, and creates the release with auto-generated notes.
+The workflow never runs on its own — only when you start it: **Actions → build → Run workflow**. It asks for a version number:
 
-Every push to `main` re-publishes the website.
+- **Version filled in** (e.g. `4.0.1`): tests, builds Windows and Mac, creates the GitHub release (auto-generated notes) and publishes the website. The version is stamped into the build, so you don't need to edit any file first.
+- **Left blank**: tests and builds only. Nothing is released or published; download the builds from the run page to try them.
+
+One-time setup: **Settings → Pages → Source: GitHub Actions**.
 
 ## Data folder
 

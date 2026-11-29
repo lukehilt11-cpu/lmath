@@ -12,6 +12,7 @@ from .. import parse as P
 from ..errors import MathError, UsageError
 from ..fmt import approx, box, is_exact_irrational, mstr, pretty_lines, show
 from ..registry import command
+from ..results import value_json
 from ..steps import Steps
 
 X = sp.Symbol("x")
@@ -340,6 +341,7 @@ def do_calc(ctx, text):
         except Exception:
             pass
     ctx.set_ans(e) if e.is_number else None
+    ctx.emit(value=value_json(e))
     print("  = " + show(e))
 
 
@@ -357,6 +359,15 @@ def calc(ctx, a):
 def _split_system(text):
     pieces = [p.strip() for p in P.split_top(text.replace(" and ", ";"), ";,") if p.strip()]
     return pieces if len(pieces) > 1 and all(P.split_equation(p) for p in pieces) else None
+
+
+def _emit_solutions(ctx, lhs, rhs, v):
+    try:
+        kind, sols, rejected, note = solve_equation(lhs, rhs, v)
+    except Exception:
+        return
+    ctx.emit(variable=v.name, kind=kind, solutions=[value_json(s) for s in sols],
+             rejected=[value_json(r) for r in rejected], note=note)
 
 
 @command("solve", "Algebra", "solve <equation> [for <variable>]",
@@ -378,10 +389,13 @@ def solve(ctx, a):
     title = f"Solve: {mstr(sp.Eq(lhs, rhs, evaluate=False)) if eq else mstr(lhs) + ' = 0'}"
     if v is None:
         ok = sp.simplify(lhs - rhs) == 0
+        ctx.emit(kind="true" if ok else "false")
         box(title, ["True — both sides are equal." if ok else "False — the two sides are not equal."])
         return
     if v not in lhs.free_symbols | rhs.free_symbols:
         raise MathError(f"There's no {v.name} in that equation.")
+    if ctx.data is not None:
+        _emit_solutions(ctx, lhs, rhs, v)
     if len((lhs - rhs).free_symbols) > 1 and not found.get("for"):
         print(f"  (solving for {v.name}; add  'for <letter>'  to solve for a different variable)")
 
@@ -466,6 +480,16 @@ def system_2x2(ctx, rows, vs, title):
         s.result(f"Point of intersection: ({mstr(xs)}, {mstr(ys)})")
 
 
+def _emit_system(ctx, eqs, vs):
+    try:
+        sols = sp.solve([sp.Eq(l, r) for l, r in eqs], vs, dict=True)
+    except Exception:
+        return
+    kind = "none" if not sols else "infinite" if any(len(s) < len(vs) for s in sols) else "unique" if len(sols) == 1 else "multiple"
+    ctx.emit(variables=[v.name for v in vs], kind=kind,
+             solutions=[{k.name: value_json(val) for k, val in s.items()} for s in sols])
+
+
 def do_system(ctx, pieces):
     eqs = []
     for p in pieces:
@@ -477,6 +501,8 @@ def do_system(ctx, pieces):
         raise MathError("There are no variables to solve for.")
     if len(vs) > len(eqs):
         raise MathError(f"There are {len(vs)} unknowns ({', '.join(v.name for v in vs)}) but only {len(eqs)} equations — I need one equation per unknown.")
+    if ctx.data is not None:
+        _emit_system(ctx, eqs, vs)
     rows = [_linear_row(l, r, vs) for l, r in eqs]
     if len(eqs) == 2 and len(vs) == 2 and all(rows):
         system_2x2(ctx, rows, vs, title)
@@ -601,6 +627,7 @@ def factor(ctx, a):
     e = ctx.expr(a.need("expression to factor"))
     v = pick_var([e])
     f = sp.factor(e)
+    ctx.emit(factored=None if f == e else ordered_factor_str(e), sympy=str(f), irreducible=(f == e))
     title = f"Factor: {mstr(e)}"
     if v is None or f == e or (f.is_Add and f == e):
         extra = []
@@ -642,7 +669,8 @@ def factor(ctx, a):
          examples=("expand (x+2)^3", "expand (2x-1)(x+4)"))
 def expand(ctx, a):
     e = ctx.expr(a.need("expression"))
-    box(f"Expand: {mstr(e) if False else a.rest}", [mstr(sp.expand(e))])
+    ctx.emit(value=value_json(sp.expand(e)))
+    box(f"Expand: {a.rest}", [mstr(sp.expand(e))])
 
 
 def tidy_radicals(e):
@@ -702,6 +730,7 @@ def simplify(ctx, a):
     e = ctx.expr(text)
     v = pick_var([e]) if e.free_symbols else None
     lines = []
+    bad = []
     if _has_fractional_power(e):
         r = tidy_radicals(e)
         lines += pretty_lines(r) if False else [mstr(r)]
@@ -715,6 +744,7 @@ def simplify(ctx, a):
             bad = _restrictions(e, v)
             if bad and sp.simplify(e - r) == 0:
                 lines.append("(for " + ", ".join(f"{v.name} ≠ {mstr(b)}" for b in bad) + ")")
+    ctx.emit(value=value_json(r), restrictions=[f"{v.name} ≠ {mstr(b)}" for b in bad] if v is not None else [])
     box(f"Simplify: {text}", lines)
 
 

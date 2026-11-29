@@ -121,22 +121,28 @@ def run_command(ctx, cmd: Command, rest: str):
 def dispatch(ctx, line: str):
     """Run one line of input. Never raises for student mistakes — prints a friendly message."""
     ctx.reserved = set(COMMANDS)
+    ctx.last_error = None
+    ctx.last_command = None
     line = line.strip()
     if not line or line.startswith("#"):
         return
+
+    def fail(msg, extra=None):
+        ctx.last_error = msg
+        print(f"  {msg}")
+        if extra:
+            print(f"  {extra}")
     try:
         _dispatch(ctx, line)
     except Cancelled:
+        ctx.last_error = "cancelled"
         print("  (cancelled)")
-    except UsageError as e:
-        print(f"  {e}")
-    except MathError as e:
-        print(f"  {e}")
+    except (UsageError, MathError) as e:
+        fail(str(e))
     except RecursionError:
-        print("  That expression is too deeply nested for me to work with.")
+        fail("That expression is too deeply nested for me to work with.")
     except (ValueError, ZeroDivisionError, TypeError, OverflowError, ArithmeticError, KeyError, IndexError) as e:
-        print(f"  Something went wrong with that input ({type(e).__name__}: {e}).")
-        print("  Check the numbers and try again, or type: help")
+        fail(f"Something went wrong with that input ({type(e).__name__}: {e}).", "Check the numbers and try again, or type: help")
 
 
 def _dispatch(ctx, line):
@@ -144,8 +150,10 @@ def _dispatch(ctx, line):
     word, rest = (m.group(1), m.group(2)) if m else ("", line)
     cmd = COMMANDS.get(word.lower()) if word else None
 
+    ctx.last_command = cmd.name if cmd else None
     # f(x) = ... defines a function, unless the word is really a command
     if ctx.looks_like_def(line) and not (cmd and not re.match(rf"^{word}\s*\(", line)):
+        ctx.last_command = "define"
         from .commands.functions import do_define
         do_define(ctx, line)
         return
@@ -153,6 +161,7 @@ def _dispatch(ctx, line):
     # name = value assigns a variable
     am = re.match(r"^([A-Za-z_]\w*)\s*=\s*(?!=)(.+)$", line)
     if am and not cmd and not P.split_relation(line):
+        ctx.last_command = "assign"
         from .commands.functions import do_assign
         do_assign(ctx, am.group(1), am.group(2))
         return
@@ -164,10 +173,12 @@ def _dispatch(ctx, line):
     # a bare function name, or a bare word that is clearly not math
     if word and not rest.strip():
         if word in ctx.fn_src:
+            ctx.last_error = f"{word} is a function"
             print(f"  {word} is a function — use it like {word}(3) or {word}(x), or see it with:  fn {word}")
             return
         if word.isalpha() and len(word) >= 4 and word not in ctx.vars:
             close = suggest(word)
+            ctx.last_error = f"unknown command '{word}'"
             print(f"  I don't know '{word}'." + (f" Did you mean: {', '.join(close)}?" if close else " Type 'help' to see what I can do."))
             return
 
@@ -175,21 +186,26 @@ def _dispatch(ctx, line):
     if word and len(word) >= 3 and word.isalpha() and rest.strip() and not rest.lstrip().startswith(("+", "-", "*", "/", "^", "=", "(", ")", "<", ">")):
         close = suggest(word)
         if close:
+            ctx.last_error = f"unknown command '{word}'"
             print(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
             return
 
     # Not a command: treat it as math the student typed directly.
     from .commands import algebra
     if P.split_relation(line):
+        ctx.last_command = "inequality"
         COMMANDS["inequality"].fn(ctx, Args(ctx, line))
         return
     if P.split_equation(line) or ";" in line:
+        ctx.last_command = "solve"
         print("  (treating this as: solve " + line + ")")
         COMMANDS["solve"].fn(ctx, Args(ctx, line))
         return
     try:
+        ctx.last_command = "calc"
         algebra.do_calc(ctx, line)
     except MathError as e:
+        ctx.last_error = str(e)
         close = suggest(word) if word else []
         if close and not rest.strip().startswith(("(", "=")):
             print(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-unbuild.py — undoes a build, or removes the whole project from this computer.
+unbuild.py — undoes a build and removes the project from this computer (made for testing).
 
-    python unbuild.py            delete build leftovers (build/, dist/, release/, .venv/, caches)
-    python unbuild.py --all      ALSO delete this whole project folder — but only after
-                                 checking that everything is committed and pushed to GitHub
+    python unbuild.py            delete EVERYTHING: build leftovers and this whole project folder —
+                                 but only after checking that all work is committed and pushed to GitHub
+    python unbuild.py --clean    only delete build leftovers (build/, dist/, releases/, caches)
 
---all refuses to run if there is any unsaved or un-pushed work, so nothing is lost.
+The full wipe refuses to run if there is any unsaved or un-pushed work, and asks you to type the
+folder name first, so nothing can be lost by accident.
 """
 import os
 import shutil
@@ -14,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-LEFTOVERS = ["build", "dist", "release", "build_errors.txt", ".pytest_cache", ".venv"]
+LEFTOVERS = ["build", "dist", "releases", "build_errors.txt", ".pytest_cache"]
 
 
 def clean_build():
@@ -82,10 +83,10 @@ def delete_project():
 
 
 def main() -> int:
-    if "--all" in sys.argv[1:]:
-        return delete_project()
-    clean_build()
-    return 0
+    if "--clean" in sys.argv[1:]:
+        clean_build()
+        return 0
+    return delete_project()
 
 
 if __name__ == "__main__":

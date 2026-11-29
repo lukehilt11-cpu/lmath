@@ -11,6 +11,7 @@ from .. import parse as P
 from ..errors import MathError, UsageError
 from ..fmt import approx, best, box, mstr, pretty_lines, show
 from ..registry import command
+from ..results import value_json
 from ..steps import Steps
 from .algebra import numeric_roots, pick_var
 
@@ -34,6 +35,7 @@ def deriv(ctx, a):
     if n < 1 or n > 10:
         raise MathError("The order must be between 1 and 10.")
     d = best(sp.diff(e, v, n))
+    ctx.emit(value=value_json(d), order=n, variable=v.name)
     prime = "′" * n if n <= 3 else f"⁽{n}⁾"
     lines = [f"f(x) = {mstr(e)}"] + [f"f{prime}(x) = " + pretty_lines(d)[0]] if len(pretty_lines(d)) == 1 else \
         [f"f(x) = {mstr(e)}", f"f{prime}(x) ="] + pretty_lines(d)
@@ -64,6 +66,7 @@ def integ(ctx, a):
             box(f"∫[{mstr(lo)}, {mstr(hi)}] {mstr(e)} d{v.name}", ["No closed form; numerically:", f"≈ {approx(val)}"])
             return
         res = sp.simplify(res)
+        ctx.emit(value=value_json(res), definite=True)
         lines = []
         anti = sp.integrate(e, v)
         if not anti.has(sp.Integral):
@@ -74,7 +77,9 @@ def integ(ctx, a):
         return
     res = sp.integrate(e, v)
     if res.has(sp.Integral):
+        ctx.emit(value=None, definite=False, closed_form=False)
         raise MathError("That has no antiderivative I can write in closed form. Try a definite integral (add 'from a to b') for a numeric value.")
+    ctx.emit(value=value_json(res), definite=False, constant_of_integration=True)
     box(f"∫ {mstr(e)} d{v.name}", pretty_lines(res) if len(pretty_lines(res)) > 1 else [mstr(res) + " + C"])
 
 
@@ -99,6 +104,7 @@ def limit(ctx, a):
         lines.append(f"from the right: {show(sp.limit(e, v, pt, '+'))}")
     else:
         L, R = sp.limit(e, v, pt, "-"), sp.limit(e, v, pt, "+")
+        ctx.emit(left=value_json(L), right=value_json(R), exists=bool(L == R), value=value_json(L) if L == R else None)
         if L == R:
             lines.append(f"= {show(L)}")
             if e.has(sp.zoo) or sp.simplify(e.subs(v, pt)).has(sp.nan, sp.zoo) if pt.is_finite else False:

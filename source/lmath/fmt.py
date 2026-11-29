@@ -215,18 +215,41 @@ def pretty_lines(e) -> list:
     return [one]
 
 
-def box(title: str, lines) -> None:
+_REC = None          # when a list, every box() is also recorded there (used by the API)
+
+
+def start_recording():
+    global _REC
+    _REC = []
+    return _REC
+
+
+def stop_recording():
+    global _REC
+    rec, _REC = (_REC or []), None
+    return rec
+
+
+def record(title, lines, rendered="", meta=None):
+    if _REC is not None:
+        entry = {"title": title, "lines": list(lines), "text": rendered}
+        if meta:
+            entry.update(meta)
+        _REC.append(entry)
+
+
+def box(title: str, lines, meta=None) -> None:
     """Print a framed result box. `lines` may contain multi-line strings."""
     flat = []
     for l in lines:
         flat.extend(str(l).split("\n"))
     w = max([len(title)] + [len(l) for l in flat])
-    print("┌" + "─" * (w + 2) + "┐")
-    print("│ " + title.ljust(w) + " │")
-    print("├" + "─" * (w + 2) + "┤")
-    for l in flat:
-        print("│ " + l.ljust(w) + " │")
-    print("└" + "─" * (w + 2) + "┘")
+    parts = ["┌" + "─" * (w + 2) + "┐", "│ " + title.ljust(w) + " │", "├" + "─" * (w + 2) + "┤"]
+    parts += ["│ " + l.ljust(w) + " │" for l in flat]
+    parts.append("└" + "─" * (w + 2) + "┘")
+    rendered = "\n".join(parts) + "\n"
+    print(rendered, end="")
+    record(title, flat, rendered, meta)
 
 
 def note(text: str) -> None:

@@ -12,6 +12,7 @@ from .. import parse as P
 from ..errors import MathError, UsageError
 from ..fmt import approx, box, mstr, set_str, show
 from ..registry import command
+from ..results import value_json
 from ..steps import Steps
 from .algebra import pick_var, quad_formula_str, quadratic_steps
 
@@ -138,6 +139,8 @@ def inequality(ctx, a):
     result = sets[0]
     for s_ in sets[1:]:
         result = sp.Intersection(result, s_)
+    ctx.emit(variable=v.name, solution_set=set_str(result), inequality=_as_inequality(result, v),
+             empty=result == sp.S.EmptySet, all_reals=result == sp.S.Reals)
 
     with Steps(f"Solve: {shown}", ctx) as s:
         s.step("Start with the inequality", shown)
@@ -257,14 +260,17 @@ def slope(ctx, a):
         raise MathError("Those are the same point — there's no line to measure.")
     if dx == 0:
         lines += ["slope m = undefined (vertical line)", f"Equation: x = {mstr(x1)}"]
+        ctx.emit(slope=None, vertical=True, equation=f"x = {mstr(x1)}")
     else:
         m = dy / dx
         b = y1 - m * x1
+        ctx.emit(slope=value_json(m), intercept=value_json(b), vertical=False, equation=f"y = {mstr(sp.expand(m * X + b))}")
         kind = "rising" if m > 0 else "falling" if m < 0 else "horizontal"
         lines += [f"slope m = rise/run = {mstr(m)}   ({kind})", ""] + line_lines(m, b, (x1, y1))
         lines += ["", f"A parallel line has slope {mstr(m)}"]
         lines.append(f"A perpendicular line has slope {mstr(-1 / m) if m != 0 else 'undefined'}")
     d = sp.sqrt(dx ** 2 + dy ** 2)
+    ctx.emit(distance=value_json(d), midpoint=[value_json((x1 + x2) / 2), value_json((y1 + y2) / 2)])
     lines += ["", f"Distance = {show(d)}", f"Midpoint = ({mstr((x1 + x2) / 2)}, {mstr((y1 + y2) / 2)})"]
     box("Slope", lines)
 

@@ -1,7 +1,7 @@
 @echo off
 rem ---------------------------------------------------------------------------
 rem  build.bat — builds lmath for Windows (quiet). Normally run through:  python build.py
-rem  Result: release\lmath-<version>-setup.exe  and  release\lmath-<version>-windows.zip
+rem  Result: releases\lmath-<version>-setup.exe  and  releases\lmath-<version>-windows.zip
 rem ---------------------------------------------------------------------------
 setlocal EnableExtensions
 cd /d "%~dp0"
@@ -13,9 +13,7 @@ if not defined VER (echo Python was not found. Install Python 3.10 or newer from
 echo Building lmath %VER% for Windows ...
 
 echo [1/5] Installing build tools
-set "PY=%~dp0.venv\Scripts\python.exe"
-if not exist "%PY%" python -m venv .venv >nul 2>build_errors.txt
-if not exist "%PY%" goto :fail
+set "PY=python"
 "%PY%" -m pip install -q -r requirements.txt -r requirements-build.txt >nul 2>build_errors.txt || goto :fail
 
 echo [2/5] Drawing icons
@@ -27,9 +25,9 @@ if exist dist rmdir /s /q dist
 "%PY%" -m PyInstaller --noconfirm --clean --log-level ERROR --distpath dist --workpath build source\lmath.spec >nul 2>build_errors.txt || goto :fail
 if not exist dist\lmath\lmath.exe goto :fail
 
-if not exist release mkdir release
+if not exist releases mkdir releases
 echo [4/5] Making the portable zip
-powershell -NoProfile -Command "Compress-Archive -Force -Path 'dist\lmath' -DestinationPath 'release\lmath-%VER%-windows.zip'" >nul 2>build_errors.txt || goto :fail
+powershell -NoProfile -Command "Compress-Archive -Force -Path 'dist\lmath' -DestinationPath 'releases\lmath-%VER%-windows.zip'" >nul 2>build_errors.txt || goto :fail
 
 echo [5/5] Making the installer
 call :find_inno
@@ -51,8 +49,8 @@ if exist dist rmdir /s /q dist
 if exist build_errors.txt del /q build_errors.txt
 for /d /r . %%d in (__pycache__) do @if exist "%%d" rmdir /s /q "%%d"
 echo.
-echo Done. Your files are in the release folder:
-dir /b release
+echo Done. Your files are in the releases folder:
+dir /b releases
 exit /b 0
 
 :find_inno

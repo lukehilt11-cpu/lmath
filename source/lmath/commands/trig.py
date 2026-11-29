@@ -10,6 +10,7 @@ from .. import parse as P
 from ..errors import MathError, UsageError
 from ..fmt import approx, box, mstr, show
 from ..registry import command
+from ..results import value_json
 from ..steps import Steps
 
 DEG = sp.pi / 180
@@ -82,8 +83,12 @@ def trig(ctx, a):
     except Exception:
         pass
     lines.append("")
+    values = {}
     for name, f in funcs:
         lines.append(f"{name}({_deg_str(deg)}°) = {_val(f(rad))}")
+        v_ = sp.simplify(f(rad))
+        values[name] = None if v_.has(sp.zoo, sp.nan) else value_json(sp.radsimp(v_))
+    ctx.emit(angle_degrees=value_json(deg), angle_radians=value_json(rad), quadrant=_quadrant(rad), values=values)
     box("Trig values", lines)
 
 

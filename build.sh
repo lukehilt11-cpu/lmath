@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build.sh — builds lmath for macOS or Linux (quiet). Normally run through:  python3 build.py
-# Result: release/lmath-<version>-macos.zip  (or -linux.tar.gz)
+# Result: releases/lmath-<version>-macos.dmg  (or -linux.tar.gz)
 set -u
 cd "$(dirname "$0")"
 export PYTHONWARNINGS=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -14,9 +14,10 @@ OS="$(uname -s)"
 echo "Building lmath $VER for $OS ..."
 
 echo "[1/4] Installing build tools"
-[ -x .venv/bin/python ] || $PY -m venv .venv >/dev/null 2>"$ERR" || fail
-VPY=.venv/bin/python
-$VPY -m pip install -q -r requirements.txt -r requirements-build.txt >/dev/null 2>"$ERR" || fail
+VPY=$PY
+$VPY -m pip install -q -r requirements.txt -r requirements-build.txt >/dev/null 2>"$ERR" \
+  || $VPY -m pip install -q --break-system-packages -r requirements.txt -r requirements-build.txt >/dev/null 2>"$ERR" \
+  || fail      # (the second try is for Pythons that protect themselves, like Homebrew's)
 
 echo "[2/4] Drawing icons"
 $VPY source/make_icons.py >/dev/null 2>"$ERR" || fail
@@ -27,23 +28,28 @@ $VPY -m PyInstaller --noconfirm --clean --log-level ERROR --distpath dist --work
 [ -x dist/lmath/lmath ] || fail
 
 echo "[4/4] Making the download"
-mkdir -p release
+mkdir -p releases
 if [ "$OS" = "Darwin" ]; then
-  cat > dist/Open\ lmath.command <<'LAUNCH'
-#!/bin/bash
-# Double-click this file to start lmath in Terminal.
-cd "$(dirname "$0")"
-xattr -dr com.apple.quarantine . 2>/dev/null
-./lmath/lmath
-LAUNCH
-  chmod +x "dist/Open lmath.command"
-  (cd dist && zip -qry "../release/lmath-$VER-macos.zip" lmath "Open lmath.command") 2>"$ERR" || fail
+  $VPY source/make_macapp.py dist "$VER" >/dev/null 2>"$ERR" || fail
+  DMG="releases/lmath-$VER-macos.dmg"
+  rm -f "$DMG"
+  STAGE="$(mktemp -d)"
+  cp -R dist/lmath.app "$STAGE/"
+  if command -v create-dmg >/dev/null 2>&1; then                               # nicer window if create-dmg is installed
+    create-dmg --volname "lmath" --volicon icons/lmath.icns --window-size 560 340 --icon-size 112 \
+      --icon "lmath.app" 150 165 --app-drop-link 410 165 --no-internet-enable "$DMG" "$STAGE" >/dev/null 2>&1 || rm -f "$DMG"
+  fi
+  if [ ! -f "$DMG" ]; then
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -volname "lmath" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null 2>"$ERR" || fail
+  fi
+  rm -rf "$STAGE"
 else
-  (cd dist && tar -czf "../release/lmath-$VER-linux.tar.gz" lmath) 2>"$ERR" || fail
+  (cd dist && tar -czf "../releases/lmath-$VER-linux.tar.gz" lmath) 2>"$ERR" || fail
 fi
 
 rm -rf build dist "$ERR"
 find . -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null
 echo
-echo "Done. Your files are in the release folder:"
-ls release
+echo "Done. Your files are in the releases folder:"
+ls releases

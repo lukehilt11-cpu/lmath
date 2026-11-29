@@ -14,6 +14,7 @@ from .. import parse as P
 from ..errors import MathError, UsageError
 from ..fmt import approx, box, mstr, show
 from ..registry import command
+from ..results import value_json
 
 
 def parse_data(ctx, text, label="data"):
@@ -76,6 +77,11 @@ def describe(ctx, a):
     lo, hi = q1 - sp.Rational(3, 2) * iqr, q3 + sp.Rational(3, 2) * iqr
     out = [x for x in d if x < lo or x > hi]
     lines.append("Outliers (1.5×IQR rule): " + (", ".join(mstr(x) for x in out) if out else "none") + f"   [fences {show(lo)} and {show(hi)}]")
+    ctx.emit(n=n, mean=value_json(mean), median=value_json(med), mode=[value_json(m) for m in sorted(modes)],
+             min=value_json(d[0]), max=value_json(d[-1]), range=value_json(d[-1] - d[0]), q1=value_json(q1), q3=value_json(q3),
+             iqr=value_json(iqr), outliers=[value_json(x) for x in out], population_variance=value_json(pvar),
+             population_sd=value_json(sp.sqrt(pvar)),
+             sample_variance=value_json(ss / (n - 1)) if n > 1 else None, sample_sd=value_json(sp.sqrt(ss / (n - 1))) if n > 1 else None)
     lines += ["", f"Population variance σ² = {show(pvar)}", f"Population std dev  σ  = {show(sp.sqrt(pvar))}"]
     if n > 1:
         svar = ss / (n - 1)
@@ -120,6 +126,8 @@ def linreg(ctx, a):
     m = sxy / sxx
     b = my - m * mx
     X = sp.Symbol("x")
+    ctx.emit(slope=value_json(m), intercept=value_json(b), r=value_json(sp.radsimp(sxy / sp.sqrt(sxx * syy))) if syy != 0 else None,
+             r_squared=value_json(sp.simplify(sxy ** 2 / (sxx * syy))) if syy != 0 else None)
     lines = [f"Slope m = Sxy/Sxx = {show(m)}", f"Intercept b = ȳ − m·x̄ = {show(b)}", f"Line:  y = {mstr(m * X + b)}"]
     if syy != 0:
         r = sxy / sp.sqrt(sxx * syy)

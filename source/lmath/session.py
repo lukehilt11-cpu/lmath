@@ -31,6 +31,9 @@ class Context:
         self.graph_sink = None         # callable(payload) set by the front-end
         self.last_data = None          # rows for `export`
         self.ans = None
+        self.data = None               # dict while the API is recording machine-readable results
+        self.last_error = None
+        self.last_command = None
         self._ns_cache = None
         if data_dir:
             self.load()
@@ -67,6 +70,11 @@ class Context:
         if not v.is_number:
             raise MathError(f"The {what} must be a number, but '{text}' has a variable in it.")
         return v
+
+    def emit(self, **kw):
+        """Add machine-readable results (only collected when the API asks for them)."""
+        if self.data is not None:
+            self.data.update(kw)
 
     def set_ans(self, value):
         self.ans = value
