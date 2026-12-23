@@ -5,6 +5,7 @@ releases/
 build_errors.txt
 *.spec
 !source/lmath.spec
+!source/remote.spec
 
 # Python
 __pycache__/
