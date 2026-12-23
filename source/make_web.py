@@ -4,8 +4,7 @@ make_web.py — prepare docs/assets for the website.
 
   • assets/lmath-pkg.zip   the lmath package, loaded into Pyodide by the page
   • assets/catalog.json    every command, with examples (the cheat sheet)
-  • assets/grapher.js/.css the shared interactive graph
-  • docs/README.md          a copy of the README
+  • assets/grapher.js/.css the shared interactive graph, assets/figure.js/.css the figure editor
 
 Run it before previewing locally:   python source/make_web.py && python -m http.server -d docs
 The GitHub workflow runs it automatically before publishing.
@@ -39,12 +38,8 @@ def main():
                 z.write(full, os.path.relpath(full, HERE).replace(os.sep, "/"))
     with open(os.path.join(out, "catalog.json"), "w", encoding="utf-8") as f:
         f.write(webapi.catalog_json())
-    for name in ("grapher.js", "grapher.css"):
+    for name in ("grapher.js", "grapher.css", "figure.js", "figure.css"):
         shutil.copy(os.path.join(pkg, "assets", name), os.path.join(out, name))
-    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:           # README is also kept in docs/
-        readme = f.read().replace("](API.md)", "](../API.md)")
-    with open(os.path.join(ROOT, "docs", "README.md"), "w", encoding="utf-8") as f:
-        f.write(readme)
     print(f"website assets ready (lmath {__version__}, {os.path.getsize(zpath) // 1024} KB package)")
 
 

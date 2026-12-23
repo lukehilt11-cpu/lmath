@@ -14,7 +14,7 @@ w.matchMedia = () => ({ matches: false });
 const ran = [];
 w.loadPyodide = async () => ({
   loadPackage: async () => {}, unpackArchive: () => {}, runPython: () => {},
-  pyimport: () => ({ version: () => '4.0.0', run: (l) => { ran.push(l); return JSON.stringify({ out: 'ANSWER for ' + l, graph: l.startsWith('plot') ? { title: 't', series: [{ type: 'fn', js: 'x', label: 'y = x' }], points: [] } : null }); } }),
+  pyimport: () => ({ version: () => '4.0.0', run: (l) => { ran.push(l); return JSON.stringify({ out: 'ANSWER for ' + l, graph: l.startsWith('plot') ? { title: 't', series: [{ type: 'fn', js: 'x', label: 'y = x' }], points: [] } : l.startsWith('figure') ? { kind: 'figure', figure: { points: { A: [0, 0], B: [4, 0] }, objects: [['segment', 'A', 'B']], givens: [] }, angles: [], proof: [] } : null }); } }),
 });
 w.fetch = async (u) => {
   const p = path.join(docs, u.split('?')[0]);
@@ -25,6 +25,7 @@ w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => 
 Object.defineProperty(w.HTMLElement.prototype, 'clientWidth', { get: () => 600 });
 w.HTMLElement.prototype.scrollIntoView = () => {};
 w.eval(fs.readFileSync(path.join(docs, 'assets', 'grapher.js'), 'utf8'));
+w.eval(fs.readFileSync(path.join(docs, 'assets', 'figure.js'), 'utf8'));
 w.eval(fs.readFileSync(path.join(docs, 'app.js'), 'utf8'));
 
 (async () => {
@@ -39,6 +40,10 @@ w.eval(fs.readFileSync(path.join(docs, 'app.js'), 'utf8'));
   assert.strictEqual(d.querySelector('a.gh').href, 'https://github.com/someone/lmath', 'repo link derived from Pages URL');
   d.querySelector('#line').value = '3/4+5/6'; d.querySelector('#form').dispatchEvent(new w.Event('submit', { cancelable: true }));
   assert.ok(d.querySelector('#out').textContent.includes('ANSWER for 3/4+5/6'), 'typed command runs');
+  d.querySelector('#line').value = 'figure edit'; d.querySelector('#form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  assert.ok(d.querySelector('#graph.lf-root'), 'figure editor mounts in the graph pane');
+  d.querySelector('#graph .lf-go').click();
+  assert.ok(ran[ran.length - 1].startsWith('figure new ; point A'), 'Solve runs the generated figure command');
   d.querySelector('#filter').value = 'factor'; d.querySelector('#filter').dispatchEvent(new w.Event('input'));
   const visible = [...d.querySelectorAll('#catalog .cmd-row')].filter((r) => r.style.display !== 'none').length;
   assert.ok(visible > 0 && visible < 20, 'search filters the commands (' + visible + ' match)');

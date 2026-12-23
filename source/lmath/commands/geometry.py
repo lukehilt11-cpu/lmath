@@ -340,4 +340,4 @@ def proof(ctx, a):
     w2 = max(len("Reasons"), max(len(r) for _, r in pairs))
     lines = [f"{'Statements'.ljust(w1)} │ Reasons", "─" * w1 + "─┼─" + "─" * w2]
     lines += [f"{(str(i + 1) + '. ' + s).ljust(w1)} │ {r}" for i, (s, r) in enumerate(pairs)]
-    box("Two-column proof", lines)
+    box("Two-column proof", lines, pre=True)

@@ -332,6 +332,8 @@ def general_steps(ctx, lhs, rhs, v, title, kind, sols, rejected, note):
 
 def do_calc(ctx, text):
     e = ctx.expr(text)
+    if e.has(sp.zoo, sp.nan):
+        raise MathError("That's undefined — it involves dividing by zero.")
     if isinstance(e, sp.Basic) and e.is_Relational:
         raise MathError("That's an equation or inequality — try:  solve " + text)
     if e.free_symbols:
@@ -340,7 +342,7 @@ def do_calc(ctx, text):
             e = s if sp.count_ops(s) <= sp.count_ops(e) else e
         except Exception:
             pass
-    ctx.set_ans(e) if e.is_number else None
+    ctx.set_ans(e)
     ctx.emit(value=value_json(e))
     print("  = " + show(e))
 
@@ -366,6 +368,8 @@ def _emit_solutions(ctx, lhs, rhs, v):
         kind, sols, rejected, note = solve_equation(lhs, rhs, v)
     except Exception:
         return
+    if kind == "some" and sols:
+        ctx.set_ans(sols)                                   # ans (one solution) or ans1, ans2, … (several)
     ctx.emit(variable=v.name, kind=kind, solutions=[value_json(s) for s in sols],
              rejected=[value_json(r) for r in rejected], note=note)
 
@@ -386,7 +390,8 @@ def solve(ctx, a):
     else:
         lhs, rhs = ctx.expr(head), sp.Integer(0)
     v = pick_var([lhs, rhs], found.get("for"))
-    title = f"Solve: {mstr(sp.Eq(lhs, rhs, evaluate=False)) if eq else mstr(lhs) + ' = 0'}"
+    from .solvers import pretty_logs
+    title = f"Solve: {mstr(sp.Eq(pretty_logs(lhs), pretty_logs(rhs), evaluate=False)) if eq else mstr(pretty_logs(lhs)) + ' = 0'}"
     if v is None:
         ok = sp.simplify(lhs - rhs) == 0
         ctx.emit(kind="true" if ok else "false")
@@ -394,8 +399,7 @@ def solve(ctx, a):
         return
     if v not in lhs.free_symbols | rhs.free_symbols:
         raise MathError(f"There's no {v.name} in that equation.")
-    if ctx.data is not None:
-        _emit_solutions(ctx, lhs, rhs, v)
+    _emit_solutions(ctx, lhs, rhs, v)
     if len((lhs - rhs).free_symbols) > 1 and not found.get("for"):
         print(f"  (solving for {v.name}; add  'for <letter>'  to solve for a different variable)")
 
@@ -424,6 +428,9 @@ def solve(ctx, a):
 
     if sp.expand(lhs - rhs).is_number:            # the variable cancelled out (3x+2 = 3x+5)
         linear_steps(ctx, lhs, rhs, v, title)
+        return
+    from .solvers import try_steps                 # rational, radical, exponential/log and trig get their own step-by-step methods
+    if try_steps(ctx, lhs, rhs, v, title):
         return
     kind, sols, rejected, note = solve_equation(lhs, rhs, v)
     general_steps(ctx, lhs, rhs, v, title, kind, sols, rejected, note)
@@ -485,6 +492,8 @@ def _emit_system(ctx, eqs, vs):
         sols = sp.solve([sp.Eq(l, r) for l, r in eqs], vs, dict=True)
     except Exception:
         return
+    if len(sols) == 1 and all(v in sols[0] for v in vs):
+        ctx.set_ans([sols[0][v] for v in vs])               # ans1 = first variable, ans2 = second, …
     kind = "none" if not sols else "infinite" if any(len(s) < len(vs) for s in sols) else "unique" if len(sols) == 1 else "multiple"
     ctx.emit(variables=[v.name for v in vs], kind=kind,
              solutions=[{k.name: value_json(val) for k, val in s.items()} for s in sols])
@@ -501,8 +510,7 @@ def do_system(ctx, pieces):
         raise MathError("There are no variables to solve for.")
     if len(vs) > len(eqs):
         raise MathError(f"There are {len(vs)} unknowns ({', '.join(v.name for v in vs)}) but only {len(eqs)} equations — I need one equation per unknown.")
-    if ctx.data is not None:
-        _emit_system(ctx, eqs, vs)
+    _emit_system(ctx, eqs, vs)
     rows = [_linear_row(l, r, vs) for l, r in eqs]
     if len(eqs) == 2 and len(vs) == 2 and all(rows):
         system_2x2(ctx, rows, vs, title)
@@ -622,11 +630,12 @@ def factor_quadratic_steps(s, e, v):
 
 @command("factor", "Algebra", "factor <expression>",
          "Factor completely (GCF, difference of squares, trinomials, cubes, …) and show how.",
-         examples=("factor x^2-5x+6", "factor 6x^2+11x-10", "factor x^2-49", "factor 2x^3-8x", "factor x^3-8"))
+         examples=("factor x^2-5x+6", "factor 6x^2+11x-10", "factor x^2-49", "factor 2x^3-8x", "factor x^3-8", "factor x^3+2x^2-9x-18", "factor 8x^3+27"))
 def factor(ctx, a):
     e = ctx.expr(a.need("expression to factor"))
     v = pick_var([e])
     f = sp.factor(e)
+    ctx.set_ans(f)
     ctx.emit(factored=None if f == e else ordered_factor_str(e), sympy=str(f), irreducible=(f == e))
     title = f"Factor: {mstr(e)}"
     if v is None or f == e or (f.is_Add and f == e):
@@ -655,10 +664,9 @@ def factor(ctx, a):
             d = sp.degree(rest, v)
             if d == 2 and not (rest.free_symbols - {v}) and all(sp.Poly(rest, v).coeffs()[i].is_Integer for i in range(len(sp.Poly(rest, v).coeffs()))):
                 factor_quadratic_steps(s, rest, v)
-            elif d == 3 and not (rest.free_symbols - {v}):
-                p = sp.Poly(rest, v)
-                if p.coeff_monomial(v ** 2) == 0 and p.coeff_monomial(v) == 0:
-                    s.step("Sum/difference of cubes:  A³ ± B³ = (A ± B)(A² ∓ AB + B²)")
+            elif d >= 3 and not (rest.free_symbols - {v}):
+                from .algebra3 import cubes_steps, grouping_steps
+                _ = cubes_steps(s, rest, v) or grouping_steps(s, rest, v)
         fs = ordered_factor_str(e)
         s.step("Write the completely factored form", fs)
         s.step("Check by multiplying back out", f"{mstr(sp.expand(f))}  ✓")
@@ -669,6 +677,7 @@ def factor(ctx, a):
          examples=("expand (x+2)^3", "expand (2x-1)(x+4)"))
 def expand(ctx, a):
     e = ctx.expr(a.need("expression"))
+    ctx.set_ans(sp.expand(e))
     ctx.emit(value=value_json(sp.expand(e)))
     box(f"Expand: {a.rest}", [mstr(sp.expand(e))])
 
@@ -744,6 +753,7 @@ def simplify(ctx, a):
             bad = _restrictions(e, v)
             if bad and sp.simplify(e - r) == 0:
                 lines.append("(for " + ", ".join(f"{v.name} ≠ {mstr(b)}" for b in bad) + ")")
+    ctx.set_ans(r)
     ctx.emit(value=value_json(r), restrictions=[f"{v.name} ≠ {mstr(b)}" for b in bad] if v is not None else [])
     box(f"Simplify: {text}", lines)
 

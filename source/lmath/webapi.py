@@ -9,6 +9,7 @@ import json
 import re
 
 from . import __version__
+from . import boxes
 from . import commands  # noqa: F401  (registers every command)
 from .registry import COMMANDS, catalog, dispatch
 from .session import Context
@@ -25,8 +26,10 @@ def _get():
     return _ctx
 
 
-def run(line: str) -> str:
+def run(line: str, width=None) -> str:
+    """width = how many characters fit across the website's console (boxes wrap to it)."""
     ctx = _get()
+    boxes.set_width(int(width) if width else 60)
     _graphs.clear()
     buf = io.StringIO()
     m = re.match(r"^\s*([A-Za-z_]\w*)", line)

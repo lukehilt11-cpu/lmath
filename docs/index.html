@@ -10,11 +10,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/grapher.css">
+<link rel="stylesheet" href="assets/figure.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="30" height="30"><span>lmath</span></a>
+  <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="30" height="30"><span>lmath</span><em class="beta-tag" id="beta-tag" hidden>beta</em></a>
   <nav>
     <a href="#try">Try it</a><a href="#commands">Commands</a><a href="#download">Download</a>
     <a class="gh" href="#" data-repo>GitHub</a>
@@ -52,6 +53,7 @@
     <div><b>Exact first.</b> <span>3/4 + 5/6 = 19/12, √48 = 4√3, area = 25π. Decimals only appear beside the exact answer.</span></div>
     <div><b>Every step.</b> <span>Linear, quadratic, absolute value, systems, inequalities, factoring — explained the way a teacher would.</span></div>
     <div><b>Real graphs.</b> <span>Drag, zoom, trace. Circles, inequalities, intersections, and exact intercepts.</span></div>
+    <div><b>Geometry that proves.</b> <span>Draw or describe a figure, give what you know, and get a two-column proof with reasons — angles, lengths, circles, helper lines.</span></div>
     <div><b>Works anywhere.</b> <span>Installs on Windows and Mac, runs offline, and previews right here in your browser.</span></div>
   </section>
 
@@ -77,10 +79,12 @@
   <section id="download" class="dl">
     <div class="sec-head"><h2>Download</h2><p>Free. The installer keeps your saved functions between sessions.</p></div>
     <div class="dl-grid">
-      <a class="card" data-asset="setup.exe" href="#" data-releases><h3>Windows</h3><p>Installer (recommended)</p><span class="btn primary">lmath-setup.exe</span></a>
+      <a class="card" data-asset="setup.exe" href="#" data-releases><h3>Windows</h3><p>Installer (recommended) · choose lmath, lmath Remote, or both</p><span class="btn primary">lmath-setup.exe</span></a>
       <a class="card" data-asset="windows.zip" href="#" data-releases><h3>Windows portable</h3><p>No install — unzip and run</p><span class="btn">.zip</span></a>
       <a class="card" data-asset="macos.dmg" href="#" data-releases><h3>Mac</h3><p>Apple Silicon · open the disk image and drag lmath to Applications</p><span class="btn">.dmg</span></a>
+      <a class="card" data-asset="remote.zip" href="#" data-releases><h3>Remote client</h3><p>Use lmath through a server's API · only needs Python</p><span class="btn">.zip</span></a>
     </div>
+    <p class="dim small beta-note" id="dl-note" hidden></p>
     <p class="dim small">Python users: <code>pip install sympy</code> then <code>python source/engine.py</code> from the repository.</p>
   </section>
 </main>
@@ -88,6 +92,7 @@
 <footer><span>lmath <span id="ver"></span></span><a href="#" data-repo>Source on GitHub</a></footer>
 
 <script src="assets/grapher.js"></script>
+<script src="assets/figure.js"></script>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script src="app.js"></script>
 </body>

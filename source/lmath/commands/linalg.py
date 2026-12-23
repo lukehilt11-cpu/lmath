@@ -81,6 +81,7 @@ def det(ctx, a):
     if M.rows == 2:
         p, q, r, s_ = M[0, 0], M[0, 1], M[1, 0], M[1, 1]
         lines.append(f"det = ad − bc = ({mstr(p)})({mstr(s_)}) − ({mstr(q)})({mstr(r)})")
+    ctx.set_ans(M.det())
     lines.append(f"det = {show(M.det())}")
     box("Determinant", lines)
 

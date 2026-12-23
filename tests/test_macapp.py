@@ -34,6 +34,14 @@ class MacAppTests(unittest.TestCase):
         self.assertEqual(info["CFBundlePackageType"], "APPL")
         self.assertIn("NSAppleEventsUsageDescription", info)
 
+    def test_a_beta_version_keeps_its_label_but_the_bundle_version_stays_numeric(self):
+        """macOS wants CFBundleVersion to be digits and dots; the label ("-beta.1") belongs only in the display version."""
+        app = make_macapp.build(self.dist, "1.4.0-beta.1", self.icon)
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        self.assertEqual(info["CFBundleShortVersionString"], "1.4.0-beta.1")
+        self.assertEqual(info["CFBundleVersion"], "1.4.0")
+
     def test_launcher_is_executable_valid_shell(self):
         launcher = os.path.join(self.app, "Contents", "MacOS", "lmath-launcher")
         self.assertTrue(os.access(launcher, os.X_OK))
@@ -41,6 +49,20 @@ class MacAppTests(unittest.TestCase):
         text = open(launcher).read()
         self.assertIn("Contents/Resources/lmath/lmath", text)
         self.assertIn('quoted form of', text)                      # survives spaces in the path
+
+    def test_second_app_for_the_remote_client(self):
+        os.makedirs(os.path.join(self.dist, "remote"))
+        with open(os.path.join(self.dist, "remote", "lmath-remote"), "w") as f:
+            f.write("#!/bin/sh\necho remote\n")
+        app = make_macapp.build_remote(self.dist, "4.0.1", self.icon)
+        self.assertTrue(app.endswith("lmath remote.app"))
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        self.assertEqual(info["CFBundleIdentifier"], "com.lmath.remote")
+        self.assertTrue(os.access(os.path.join(app, "Contents", "Resources", "lmath-remote"), os.X_OK))
+        launcher = os.path.join(app, "Contents", "MacOS", "lmath-launcher")
+        self.assertIn("Contents/Resources/lmath-remote", open(launcher).read())
+        self.assertEqual(subprocess.run(["bash", "-n", launcher]).returncode, 0)
 
     def test_program_binary_keeps_its_executable_bit(self):
         self.assertTrue(os.access(os.path.join(self.app, "Contents", "Resources", "lmath", "lmath"), os.X_OK))

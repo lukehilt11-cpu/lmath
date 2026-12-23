@@ -69,7 +69,7 @@ print(requests.post(f"{API}/run", headers=h, json={"command": "f(2)+r", "session
 | `GET /commands` | every command with usage and examples (needs a key) |
 | `GET /health` | no key needed |
 
-`/run` body fields: `command` or `commands` · `session` (an id; omit or `"new"` to start one) · `stateless: true` (don't keep anything) · `output`: `"structured"` (default) / `"text"` / `"both"` (also accepted as `?output=`) · `graph: true` (include the graph data for `plot`).
+`/run` body fields (`graph`: `true` returns the plot data in `graph`; `"html"` returns a ready-to-open page in `graph_html`): `command` or `commands` · `session` (an id; omit or `"new"` to start one) · `stateless: true` (don't keep anything) · `output`: `"structured"` (default) / `"text"` / `"both"` (also accepted as `?output=`) · `graph: true` (include the graph data for `plot`) · `width` (integer, 30–300: wraps the printed boxes to the caller's window when you ask for `text` or `both`; other values are ignored). Graph data for `plot` may carry `params` (sliders), overlays (`area`, `riemann`, dashed tangent lines) and a `table`; for the `figure` command the `graph` payload has `"kind": "figure"` plus the figure, the angles found and the proof rows (open it with `LmathFigure`, `assets/figure.js`). For `find` / `prove`, the structured result also says which engine answered (`engine`: `figure` or `prover`) and carries the helper lines it drew (`construction`). `&&` chains work in `command`; `command`/`result` in the response are those of the last step.
 
 ## Responses
 
@@ -116,6 +116,19 @@ Single command (batches return the same objects in `results`, plus a top-level `
 | `linreg` | `slope`, `intercept`, `r`, `r_squared` |
 
 Adding `data` to another command is one line in its code: `ctx.emit(name=value_json(x))`.
+
+## Remote client (the whole prompt, through the API)
+
+`lmath-remote-<version>.zip` is attached to every release. It holds `lmath_remote.py` (standard library only, no SymPy) plus `lmath-remote.bat` (Windows) and `lmath-remote.sh` (Mac/Linux). Run `lmath-remote.bat`; the first time it asks for the API address (`https://YOURNAME.pythonanywhere.com/cas/api`) and a key, tests them, and remembers both (in `%APPDATA%\lmath-remote` or `~/.config/lmath-remote`, readable only by you). After that it behaves like the desktop prompt, with the same boxes and steps; `plot` opens the graph in your browser. Your session persists, so `f(x) = 3x+1` is still there tomorrow (sessions expire after a day idle).
+
+```bat
+lmath-remote.bat                                  the prompt
+lmath-remote.bat -c "solve x^2=4" "factor x^2-9"  run commands and exit
+lmath-remote.bat -c "calc 1/3" --result           print only the short answer, for scripts
+lmath-remote.bat --setup                          change the address or key
+```
+
+Instead of the setup questions you can set `LMATH_URL` and `LMATH_KEY`. Desktop-only commands (`quiz`, `ask`, `export`, …) aren't available through it.
 
 ## Errors and limits
 

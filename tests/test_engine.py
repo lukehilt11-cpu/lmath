@@ -22,7 +22,9 @@ class EngineTests(unittest.TestCase):
     def test_version(self):
         code, out, _ = engine(args=["--version"])
         self.assertEqual(code, 0)
-        self.assertTrue(out.startswith("lmath 4."))
+        from lmath import __version__
+        self.assertEqual(out.strip(), f"lmath {__version__}")
+        self.assertRegex(__version__, r"^\d+\.\d+(\.\d+)?(-[0-9A-Za-z.]+)?$")      # 1.4.0, 1.4.0-beta.1 …
 
     def test_one_shot(self):
         code, out, err = engine(args=["-c", "solve 2x+3=11"])
@@ -63,7 +65,8 @@ class WebApiTests(unittest.TestCase):
     def test_catalog_has_examples(self):
         from lmath import webapi
         cat = json.loads(webapi.catalog_json())
-        self.assertTrue(cat["version"].startswith("4."))
+        from lmath import __version__
+        self.assertEqual(cat["version"], __version__)
         count = sum(len(g["commands"]) for g in cat["groups"])
         self.assertGreater(count, 80)
 

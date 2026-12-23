@@ -48,7 +48,7 @@ class PromptTests(unittest.TestCase):
         _, commands, _ = sections()
         listed = {l.split()[0] for l in commands.splitlines()[1:] if l.strip()}
         left_out = {"ask", "quiz", "worksheet", "export", "history", "clear", "reset", "help", "set", "vars", "def", "plot", "scatter",
-                    "unset", "get", "fns", "fn", "delfn", "table", "steps", "version", "gd", "svd", "lu", "qr", "gs", "minfo", "info", "proof"}
+                    "unset", "get", "fns", "fn", "delfn", "table", "steps", "settings", "version", "gd", "svd", "lu", "qr", "gs", "minfo", "info", "proof"}
         canonical = {c.name for c in COMMANDS.values()}
         missing = sorted(n for n in canonical if n not in listed and n not in left_out and COMMANDS[n].web)
         self.assertEqual(missing, [], f"commands missing from the prompt: {missing}")

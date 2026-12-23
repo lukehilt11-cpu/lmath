@@ -5,7 +5,8 @@ import os
 from .. import __version__
 from ..errors import MathError, UsageError
 from ..fmt import box
-from ..registry import COMMANDS, catalog, command, grouped, suggest
+from ..registry import (COMMANDS, LIBRARIES, catalog, command, grouped, is_off, library_commands, library_of, off_message,
+                        suggest)
 
 
 @command("help", "Basics", "help [command]", "Show all commands, or details on one.",
@@ -14,8 +15,10 @@ def help_(ctx, a):
     if a:
         name = a.words[0].lower()
         c = COMMANDS.get(name)
+        if c and is_off(ctx, c):
+            raise MathError(off_message(c))
         if not c:
-            close = suggest(name)
+            close = suggest(name, ctx)
             raise MathError(f"No command called '{name}'." + (f" Did you mean: {', '.join(close)}?" if close else ""))
         lines = [c.usage, "", c.summary]
         if c.aliases:
@@ -25,7 +28,7 @@ def help_(ctx, a):
         box(c.name, lines)
         return
     lines = []
-    for group, cmds in grouped():
+    for group, cmds in grouped(ctx):
         lines.append(group.upper() if False else f"■ {group}")
         names = [c.name for c in cmds]
         row = "  "
@@ -36,8 +39,71 @@ def help_(ctx, a):
             row += n + "  "
         lines.append(row.rstrip())
     lines += ["", "Just type math to calculate:  3/4 + 5/6     or an equation:  2x+3=11",
-              "Save things:  r = 5     f(x) = 3x+1        More:  help <command>"]
+              "Save things:  r = 5     f(x) = 3x+1        More:  help <command>",
+              "Reuse answers:  ans, ans1, ans2      Chain:  factor x^2-9 && solve ans=0"]
+    off = [k for k in LIBRARIES if k in ctx.settings.get("off", [])]
+    if off:
+        lines.append("Hidden (turned off): " + ", ".join(off) + "      Change with:  settings")
+    else:
+        lines.append("Hide the libraries you don't need:  settings")
     box(f"lmath {__version__} — commands", lines)
+
+
+_LIB_ALIASES = {"graph": "graphs", "plot": "graphs", "functions": "graphs", "trigonometry": "trig", "statistics": "stats",
+                "probability": "stats", "number": "numtheory", "primes": "numtheory", "physics": "science", "chemistry": "science",
+                "quiz": "practice", "quizzes": "practice", "geo": "geometry", "conic": "conics", "matrix": "linalg",
+                "matrices": "linalg", "linear": "linalg", "money": "finance", "algebra1": "algebra2", "precalc": "algebra2"}
+
+
+@command("settings", "Settings", "settings [library …] [on|off]",
+         "Show or change which command libraries are on. `settings calculus` turns the calculus commands off (or back on) "
+         "and hides them from help; your choices are saved.", aliases=("libs", "libraries"),
+         examples=("settings", "settings calculus", "settings linalg stats off", "settings all on"))
+def settings(ctx, a):
+    words = [w.lower() for w in a.words]
+    state = None
+    if words and words[-1] in ("on", "off"):
+        state = words.pop() == "on"
+    if words == ["reset"] or (words == ["all"] and state is None):
+        words, state = ["all"], True
+    if not words:
+        rows = []
+        off = ctx.settings.get("off", [])
+        for key, group in LIBRARIES.items():
+            n = len(library_commands(key))
+            rows.append(f"{'OFF' if key in off else 'ON '}  {key:<10} {group}  ({n} commands)")
+        rows += ["", "Always on: Basics (calc, help, …) and Settings",
+                 f"Step-by-step explanations: {'ON' if ctx.settings.get('steps', True) else 'OFF'}   (settings steps on|off)", "",
+                 "settings calculus            turn a library off, or back on",
+                 "settings linalg stats off    several at once", "settings all on             turn everything back on"]
+        box("Libraries", rows)
+        return
+    keys = []
+    for w in words:
+        if w == "all":
+            keys += list(LIBRARIES)
+        elif w == "steps":
+            ctx.settings["steps"] = (not ctx.settings.get("steps", True)) if state is None else state
+            ctx.save()
+            print("  Step-by-step explanations are " + ("ON" if ctx.settings["steps"] else "OFF (answers only)"))
+        else:
+            k = w if w in LIBRARIES else _LIB_ALIASES.get(w)
+            if k is None:
+                raise MathError(f"There's no library called '{w}'. Libraries: {', '.join(LIBRARIES)}  (or: all)")
+            keys.append(k)
+    off = list(ctx.settings.get("off", []))
+    for k in dict.fromkeys(keys):
+        turn_on = (k in off) if state is None else state
+        if turn_on and k in off:
+            off.remove(k)
+        elif not turn_on and k not in off:
+            off.append(k)
+        n = len(library_commands(k))
+        print(f"  {LIBRARIES[k]}: {'ON' if turn_on else 'OFF'}   ({n} commands {'available again' if turn_on else 'hidden'})")
+    ctx.settings["off"] = [k for k in LIBRARIES if k in off]
+    ctx.save()
+    if ctx.settings["off"]:
+        print("  Turn one back on with:  settings <library>      See them all:  settings")
 
 
 @command("steps", "Settings", "steps on|off", "Turn step-by-step explanations on or off.",

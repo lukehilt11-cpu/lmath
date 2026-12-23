@@ -65,7 +65,7 @@ _GLOBALS = {
     "Tuple": sp.Tuple, "Dummy": sp.Dummy,
 }
 
-RESERVED = set(FUNCS) | set(CONSTS) | set(GREEK) | {"x", "y", "z", "t"}
+RESERVED = set(FUNCS) | set(CONSTS) | set(GREEK) | {"x", "y", "z", "t", "ans"}
 _FUNC_WORDS = "sin|cos|tan|sec|csc|cot|ln|log|sqrt|exp|abs"
 
 _UNI = {"−": "-", "–": "-", "×": "*", "·": "*", "÷": "/", "π": "pi",

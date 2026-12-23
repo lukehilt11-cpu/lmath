@@ -122,4 +122,4 @@ def table(ctx, a):
     w1 = max(len(r[0]) for r in rows + [(v.name, "")])
     lines = [f"{v.name.rjust(w1)} │ y"] + [f"{r[0].rjust(w1)} │ {r[1]}" for r in rows]
     ctx.last_data = [[v.name, "y"]] + [list(r) for r in rows]
-    box(f"Table: {name}", lines)
+    box(f"Table: {name}", lines, pre=True)

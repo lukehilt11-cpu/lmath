@@ -178,6 +178,8 @@ def run():
     if output not in ("structured", "text", "both"):
         return _err(400, "bad_request", "output must be \"structured\", \"text\", or \"both\".")
 
+    width = body.get("width")
+    width = width if isinstance(width, int) and not isinstance(width, bool) and 30 <= width <= 300 else None
     stateless = bool(body.get("stateless"))
     temp_dir = None
     sid = body.get("session")
@@ -199,7 +201,7 @@ def run():
             shutil.rmtree(temp_dir, ignore_errors=True)
         return _err(503, "busy", "The server is busy with other calculations. Try again in a moment.", **{"Retry-After": 2})
     try:
-        data, problem = _run_worker({"state_dir": state_dir, "commands": lines, "output": output, "graph": bool(body.get("graph"))})
+        data, problem = _run_worker({"state_dir": state_dir, "commands": lines, "output": output, "width": width, "graph": "html" if body.get("graph") == "html" else bool(body.get("graph"))})
     finally:
         slot.release()
         if temp_dir:

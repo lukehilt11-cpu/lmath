@@ -51,11 +51,11 @@
     return s.indexOf('.') >= 0 ? s.replace(/\.?0+$/, '') : s;
   }
 
-  function compile1(js) {
-    try { return new Function('x', '"use strict"; return (' + js + ');'); } catch (e) { return null; }
+  function compile1(js, names) {
+    try { return Function.apply(null, ['x'].concat(names || [], ['"use strict"; return (' + js + ');'])); } catch (e) { return null; }
   }
-  function compile2(js) {
-    try { return new Function('x', 'y', '"use strict"; return (' + js + ');'); } catch (e) { return null; }
+  function compile2(js, names) {
+    try { return Function.apply(null, ['x', 'y'].concat(names || [], ['"use strict"; return (' + js + ');'])); } catch (e) { return null; }
   }
 
   function safe(f, x) {
@@ -121,6 +121,23 @@
     return { xmin: xmin, xmax: xmax, ymin: ymin, ymax: ymax, equal: equal };
   }
 
+  /* Riemann shapes: [{x0,x1,y0,y1}] — rectangles have y0 === y1, trapezoids differ. method: l, r, m, t */
+  function riemannShapes(f, a, b, n, method) {
+    var h = (b - a) / n, out = [];
+    for (var i = 0; i < n; i++) {
+      var x0 = a + i * h, x1 = x0 + h;
+      if (method === 't') out.push({ x0: x0, x1: x1, y0: safe(f, x0), y1: safe(f, x1) });
+      else {
+        var xs = method === 'l' ? x0 : method === 'r' ? x1 : (x0 + x1) / 2, y = safe(f, xs);
+        out.push({ x0: x0, x1: x1, y0: y, y1: y });
+      }
+    }
+    return out;
+  }
+  function shapesSum(shapes) {
+    return shapes.reduce(function (t, r) { return t + (r.x1 - r.x0) * (r.y0 + r.y1) / 2; }, 0);
+  }
+
   /* Marching squares: returns line segments [[x1,y1,x2,y2],…] where f(x,y)=0 in the given window. */
   function contour(f, xmin, xmax, ymin, ymax, nx, ny) {
     var vals = [], dx = (xmax - xmin) / nx, dy = (ymax - ymin) / ny, i, j;
@@ -162,16 +179,26 @@
       '<button data-a="grid" title="Show or hide the grid">Grid</button>' +
       '<button data-a="png" title="Save as an image">⬇ PNG</button>' +
       '<span class="lg-hint">drag to pan · scroll to zoom · hover to trace</span></div>' +
-      '<div class="lg-stage"><canvas></canvas></div>' +
+      '<div class="lg-params"></div>' +
+      '<div class="lg-main"><div class="lg-stage"><canvas></canvas></div><div class="lg-side"></div></div>' +
       '<div class="lg-legend"></div><div class="lg-points"></div>';
     var canvas = el.querySelector('canvas'), stage = el.querySelector('.lg-stage');
     var legend = el.querySelector('.lg-legend'), plist = el.querySelector('.lg-points');
     var ctx = canvas.getContext('2d');
 
+    var params = payload.params || [], pnames = params.map(function (q) { return q.name; });
+    var pv = {}; params.forEach(function (q) { pv[q.name] = q.value; });
+    var dirty = false;
+    function pvals() { return pnames.map(function (n) { return pv[n]; }); }
+    function bind1(fn) { return fn ? function (x) { return fn.apply(null, [x].concat(pvals())); } : null; }
+    function bind2(fn) { return fn ? function (x, y) { return fn.apply(null, [x, y].concat(pvals())); } : null; }
     var series = (payload.series || []).map(function (s, i) {
       var o = Object.assign({}, s, { color: COLORS[i % COLORS.length], on: true });
-      if (s.type === 'fn') o.f = s.js ? compile1(s.js) : null;
-      if (s.type === 'implicit' || s.type === 'rel') o.g = compile2(s.js);
+      if (s.type === 'fn') o.f = s.js ? bind1(compile1(s.js, pnames)) : null;
+      if (s.type === 'area' || s.type === 'riemann') {
+        o.f = s.js ? bind1(compile1(s.js, pnames)) : (s.samples ? function (x) { return interp(s.samples, x); } : null);
+      }
+      if (s.type === 'implicit' || s.type === 'rel') o.g = bind2(compile2(s.js, pnames));
       if (s.type === 'fn' && !o.f && o.samples) { var pts = o.samples; o.f = function (x) { return interp(pts, x); }; }
       return o;
     });
@@ -250,7 +277,18 @@
       series.forEach(function (s) {
         if (!s.on) return;
         ctx.strokeStyle = s.color; ctx.fillStyle = s.color;
-        if (s.type === 'fn' && s.f) {
+        ctx.setLineDash(s.dash ? [7, 5] : []);
+        if (s.type === 'area' && s.f) {
+          ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.moveTo(sx(s.a), sy(0));
+          for (var k = 0; k <= 160; k++) { var xv = s.a + (s.b - s.a) * k / 160, yv = safe(s.f, xv); ctx.lineTo(sx(xv), sy(isFinite(yv) ? yv : 0)); }
+          ctx.lineTo(sx(s.b), sy(0)); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+        } else if (s.type === 'riemann' && s.f) {
+          riemannShapes(s.f, s.a, s.b, s.n, s.method).forEach(function (r) {
+            if (!isFinite(r.y0) || !isFinite(r.y1)) return;
+            ctx.beginPath(); ctx.moveTo(sx(r.x0), sy(0)); ctx.lineTo(sx(r.x0), sy(r.y0)); ctx.lineTo(sx(r.x1), sy(r.y1)); ctx.lineTo(sx(r.x1), sy(0)); ctx.closePath();
+            ctx.globalAlpha = 0.22; ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.2; ctx.stroke();
+          });
+        } else if (s.type === 'fn' && s.f) {
           ctx.lineWidth = 2.4;
           var n = Math.min(2400, Math.ceil(W * 2));
           var rs = runs(sample(s.f, view.xmin, view.xmax, n), view.ymin, view.ymax);
@@ -271,8 +309,8 @@
       });
       ctx.setLineDash([]);
 
-      // key points
-      var kp = (payload.points || []);
+      // key points (they describe the starting slider values, so hide them once a slider moves)
+      var kp = dirty ? [] : (payload.points || []);
       ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
       var placed = [];
       kp.forEach(function (p) {
@@ -345,7 +383,7 @@
         var t = document.createElement('span'); t.textContent = s.label || '';
         b.appendChild(cb); b.appendChild(sw); b.appendChild(t); legend.appendChild(b);
       });
-      var kp = payload.points || [];
+      var kp = dirty ? [] : (payload.points || []);
       plist.innerHTML = '';
       if (kp.length) {
         var h = document.createElement('div'); h.className = 'lg-ph'; h.textContent = 'Key points'; plist.appendChild(h);
@@ -356,6 +394,31 @@
           plist.appendChild(r);
         });
       }
+    }
+    function buildParams() {
+      var box = el.querySelector('.lg-params'); box.innerHTML = '';
+      params.forEach(function (q) {
+        var row = document.createElement('label'); row.className = 'lg-slider';
+        var name = document.createElement('span'); name.className = 'lg-sname'; name.textContent = q.name;
+        var inp = document.createElement('input'); inp.type = 'range'; inp.min = q.min; inp.max = q.max; inp.step = q.step; inp.value = q.value;
+        var val = document.createElement('span'); val.className = 'lg-sval'; val.textContent = String(q.value);
+        inp.addEventListener('input', function () {
+          pv[q.name] = parseFloat(inp.value); val.textContent = String(+pv[q.name].toFixed(3));
+          if (!dirty) { dirty = true; buildLegend(); }
+          draw();
+        });
+        row.appendChild(name); row.appendChild(inp); row.appendChild(val); box.appendChild(row);
+      });
+    }
+    function buildTable() {
+      var side = el.querySelector('.lg-side'); side.innerHTML = '';
+      var t = payload.table; if (!t) return;
+      var h = document.createElement('div'); h.className = 'lg-ph'; h.textContent = 'Table of values'; side.appendChild(h);
+      var tb = document.createElement('table'); tb.className = 'lg-table';
+      var head = '<tr><th>x</th>' + t.cols.map(function (c, i) { return '<th>' + (t.cols.length > 1 ? 'f' + (i + 1) : 'y') + '</th>'; }).join('') + '</tr>';
+      var rows = t.x.map(function (xv, r) { return '<tr><td>' + xv + '</td>' + t.cols.map(function (c) { return '<td>' + c.vals[r] + '</td>'; }).join('') + '</tr>'; }).join('');
+      tb.innerHTML = head + rows; side.appendChild(tb);
+      side.style.display = 'block';
     }
     function centerOn(x, y) {
       var xr = view.xmax - view.xmin, yr = view.ymax - view.ymin;
@@ -422,11 +485,11 @@
     function relayout() { size(); if (!view) initView(); else fixAspect(); draw(); }
     if (root.ResizeObserver) new root.ResizeObserver(function () { relayout(); }).observe(stage);
     root.addEventListener('resize', relayout);
-    size(); initView(); buildLegend(); draw();
+    size(); initView(); buildLegend(); buildParams(); buildTable(); draw();
     return { redraw: draw, reset: function () { view = Object.assign({}, home); fixAspect(); draw(); } };
   }
 
-  var api = { mount: mount, niceStep: niceStep, ticks: ticks, fmtTick: fmtTick, sample: sample, runs: runs, autoView: autoView, contour: contour, compile1: compile1, quantile: quantile };
+  var api = { mount: mount, niceStep: niceStep, ticks: ticks, fmtTick: fmtTick, sample: sample, runs: runs, autoView: autoView, contour: contour, compile1: compile1, compile2: compile2, quantile: quantile, riemannShapes: riemannShapes, shapesSum: shapesSum };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LmathGraph = api;
 })(typeof window !== 'undefined' ? window : globalThis);

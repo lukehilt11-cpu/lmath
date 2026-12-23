@@ -140,7 +140,7 @@ def amortize(ctx, a):
         bal -= pp
         if N <= 24 or k % ppy == 0 or k == N or k <= 3:
             lines.append(f"{k:>5} {ip:>12,.2f} {pp:>12,.2f} {max(bal, 0):>14,.2f}")
-    box("Loan amortization", lines)
+    box("Loan amortization", lines, pre=True)
 
 
 @command("npv", "Finance", "npv <rate> | <cash flows>", "Net present value (cash flow 0 is today).", examples=("npv 8% | -1000 300 400 500 600",))

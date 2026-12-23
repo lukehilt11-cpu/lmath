@@ -42,3 +42,24 @@ const canvas = el.querySelector('canvas');
 canvas.dispatchEvent(new w.WheelEvent('wheel', { deltaY: -120, clientX: 100, clientY: 100, cancelable: true }));
 canvas.dispatchEvent(new w.MouseEvent('dblclick'));
 console.log('  ok  grapher mounts, draws, and responds to buttons and the mouse wheel');
+
+// sliders, shaded area, Riemann rectangles, table
+{
+  const el2 = w.document.createElement('div'); w.document.body.appendChild(el2);
+  w.LmathGraph.mount(el2, {
+    title: 'p', params: [{ name: 'a', value: 1, min: -5, max: 5, step: 0.1 }],
+    series: [{ type: 'fn', js: 'a*Math.pow(x, 2)', label: 'y = a·x²' },
+             { type: 'area', js: 'a*Math.pow(x, 2)', a: 0, b: 2, label: 'area' },
+             { type: 'riemann', js: 'a*Math.pow(x, 2)', a: 0, b: 2, n: 4, method: 'm', label: 'riemann' },
+             { type: 'fn', js: 'x', label: 'tangent', dash: true }],
+    points: [{ x: 0, y: 0, label: '(0, 0)', kind: 'vertex' }],
+    table: { x: ['0', '1'], cols: [{ label: 'y', vals: ['0', '1'] }] }
+  });
+  assert.strictEqual(el2.querySelectorAll('.lg-slider').length, 1, 'one slider');
+  assert.strictEqual(el2.querySelectorAll('.lg-pt').length, 1, 'key points shown at the start');
+  const range = el2.querySelector('.lg-slider input');
+  range.value = '3'; range.dispatchEvent(new w.Event('input'));
+  assert.strictEqual(el2.querySelectorAll('.lg-pt').length, 0, 'key points hide once a slider moves');
+  assert.strictEqual(el2.querySelectorAll('.lg-table tr').length, 3, 'table rows rendered');
+  console.log('  ok  sliders, area, Riemann rectangles and the table render');
+}

@@ -32,3 +32,15 @@
 .lg-points { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; align-items: center; }
 .lg-ph { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .6; margin-right: 4px; }
 .lg-pt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; padding: 3px 9px; }
+
+.lg-params { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; }
+.lg-slider { display: inline-flex; align-items: center; gap: 8px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.lg-slider input[type=range] { width: 150px; accent-color: var(--g-ui-accent); }
+.lg-sname { font-weight: 600; min-width: 1ch; }
+.lg-sval { min-width: 4ch; opacity: .75; }
+.lg-main { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.lg-main .lg-stage { flex: 1 1 380px; min-width: 0; }
+.lg-side { display: none; flex: 0 1 220px; max-height: 440px; overflow: auto; }
+.lg-table { border-collapse: collapse; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; width: 100%; }
+.lg-table th, .lg-table td { border: 1px solid var(--g-ui-line); padding: 3px 8px; text-align: right; }
+.lg-table th { background: var(--g-ui-bg); position: sticky; top: 0; }

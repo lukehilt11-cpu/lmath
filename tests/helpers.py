@@ -16,6 +16,7 @@ from lmath.session import Context  # noqa: E402
 def new_ctx(**kw):
     ctx = Context(data_dir=None, interactive=False)
     ctx.graph_sink = None
+    ctx.construct_budget = 0          # tests turn the construction search on explicitly (it can take a minute)
     for k, v in kw.items():
         setattr(ctx, k, v)
     return ctx

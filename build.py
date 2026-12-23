@@ -4,8 +4,8 @@ build.py — builds lmath for whatever computer you're on.
 
     python build.py
 
-On Windows it runs build.bat (portable zip + Inno Setup installer);
-on Mac or Linux it runs build.sh. Finished files land in the release folder.
+On Windows it runs source/build.bat (portable zip + Inno Setup installer);
+on Mac or Linux it runs source/build.sh. Finished files land in the releases folder.
 """
 import os
 import subprocess
@@ -17,8 +17,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 def main() -> int:
     os.chdir(ROOT)
     if sys.platform.startswith("win"):
-        return subprocess.call(["cmd", "/c", "build.bat"])
-    return subprocess.call(["bash", "build.sh"])
+        return subprocess.call(["cmd", "/c", "source\\build.bat"])
+    return subprocess.call(["bash", "source/build.sh"])
 
 
 if __name__ == "__main__":

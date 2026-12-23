@@ -31,7 +31,10 @@ class Context:
         self.graph_sink = None         # callable(payload) set by the front-end
         self.last_data = None          # rows for `export`
         self.ans = None
+        self.ans_items = []            # ans1, ans2, ... from the latest solve/system (they stay until the next one)
+        self.ans_version = 0
         self.data = None               # dict while the API is recording machine-readable results
+        self.figure = None             # the current geometry figure (a dict), see figure.py
         self.last_error = None
         self.last_command = None
         self._ns_cache = None
@@ -51,6 +54,8 @@ class Context:
             ns[name] = sp.Lambda(tuple(syms), body)
         if self.ans is not None:
             ns["ans"] = self.ans
+            for i, item in enumerate(self.ans_items[:20], 1):
+                ns[f"ans{i}"] = item
         self._ns_cache = ns
         return ns
 
@@ -58,7 +63,10 @@ class Context:
         self._ns_cache = None
 
     def expr(self, text: str):
-        e = P.parse(text, self.namespace())
+        ns = self.namespace()
+        if "ans" not in ns and re.search(r"(?<![A-Za-z])ans\d*(?![A-Za-z])", text):
+            raise MathError("'ans' means the previous answer, and there isn't one yet — run a command first.")
+        e = P.parse(text, ns)
         if isinstance(e, sp.Basic) and e.has(sp.Lambda):
             names = ", ".join(n for n in self.fn_src if re.search(rf"\b{n}\b", text)) or "that name"
             raise MathError(f"{names} is a function — use it like {names.split(', ')[0]}(3) or {names.split(', ')[0]}(x).")
@@ -77,8 +85,17 @@ class Context:
             self.data.update(kw)
 
     def set_ans(self, value):
-        self.ans = value
+        """Remember the last answer as `ans`. A list (solve, system) also becomes ans1, ans2, …; `ans` is then a tuple."""
+        is_list = isinstance(value, (list, tuple))
+        items = [sp.sympify(v) for v in value] if is_list else [sp.sympify(value)]
+        if not items:
+            return
+        if is_list:
+            self.ans_items = items
+        self.ans = items[0] if len(items) == 1 else sp.Tuple(*items)
+        self.ans_version += 1
         self._dirty()
+        self.save()
 
     # ── variables ────────────────────────────────────────────────────────
     def set_var(self, name: str, text: str):
@@ -165,7 +182,8 @@ class Context:
             return
         data = {"functions": self.fn_src,
                 "variables": {k: str(v) for k, v in self.vars.items()},
-                "settings": self.settings}
+                "settings": self.settings, "ans": str(self.ans) if self.ans is not None else None,
+                "ans_items": [str(i) for i in self.ans_items], "figure": self.figure}
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
@@ -180,6 +198,14 @@ class Context:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             self.settings.update(data.get("settings", {}))
+            if isinstance(data.get("figure"), dict):
+                self.figure = data["figure"]
+            try:
+                self.ans_items = [P.parse(t, {}) for t in data.get("ans_items", [])]
+                if data.get("ans"):
+                    self.ans = P.parse(data["ans"], {})
+            except MathError:
+                self.ans, self.ans_items = None, []
             for name, text in data.get("variables", {}).items():
                 try:
                     self.vars[name] = P.parse(text, {})

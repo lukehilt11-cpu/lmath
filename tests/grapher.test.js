@@ -59,5 +59,19 @@ t('contour traces a circle', () => {
   });
 });
 t('quantile', () => { assert.strictEqual(G.quantile([1, 2, 3, 4, 5], 0.5), 3); });
+t('compile1 passes slider parameters after x', () => {
+  const f = G.compile1('a*Math.pow(x, 2) + b', ['a', 'b']);
+  assert.strictEqual(f(3, 2, 1), 19);
+  assert.strictEqual(G.compile1('x + 1')(2), 3);
+});
+t('riemann shapes: left/right/mid/trap sums of x² on [0,2], n=4', () => {
+  const f = (x) => x * x;
+  const sum = (m) => G.shapesSum(G.riemannShapes(f, 0, 2, 4, m));
+  assert.ok(Math.abs(sum('l') - 1.75) < 1e-12);
+  assert.ok(Math.abs(sum('r') - 3.75) < 1e-12);
+  assert.ok(Math.abs(sum('m') - 2.625) < 1e-12);
+  assert.ok(Math.abs(sum('t') - 2.75) < 1e-12);
+  assert.strictEqual(G.riemannShapes(f, 0, 2, 4, 'l').length, 4);
+});
 
 console.log(`\n${n} grapher tests passed`);

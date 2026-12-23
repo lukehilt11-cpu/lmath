@@ -2,13 +2,14 @@ name: build
 
 # Runs only when you start it yourself: Actions tab → build → Run workflow.
 # It asks for a version number:
-#   • filled in (e.g. 4.0.1)  → test, build Windows + Mac, publish the release and the website
+#   • filled in (e.g. 1.4.0 or 1.4.0-beta.1)  → test, build Windows + Mac, publish the release and the website
+#     (a version with a suffix after a dash, like -beta.1, is published as a PRE-release)
 #   • left blank              → test and build only (download the files from the run page); nothing is released
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, e.g. 4.0.1 — leave blank to build WITHOUT releasing"
+        description: "Version to release, e.g. 1.4.0 or 1.4.0-beta.1 — leave blank to build WITHOUT releasing"
         required: false
         default: ""
         type: string
@@ -31,7 +32,7 @@ jobs:
         run: |
           v="$(echo "$INPUT" | xargs)"; v="${v#v}"
           if [ -n "$v" ] && ! echo "$v" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}([-.][0-9A-Za-z.]+)?$'; then
-            echo "That doesn't look like a version number: '$v' (try 4.0.1)"; exit 1
+            echo "That doesn't look like a version number: '$v' (try 1.4.0 or 1.4.0-beta.1)"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           if [ -n "$v" ]; then echo "release=true" >> "$GITHUB_OUTPUT"; else echo "release=false" >> "$GITHUB_OUTPUT"; fi
@@ -46,7 +47,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -r requirements.txt flask
+      - run: pip install -r requirements/runtime.txt -r requirements/api.txt
       - run: python -m unittest discover -s tests -v
       - uses: actions/setup-node@v4
         with:
@@ -54,6 +55,7 @@ jobs:
       - run: npm install --no-save jsdom
       - run: python source/make_web.py
       - run: node tests/grapher.test.js
+      - run: node tests/figure.test.js
       - run: node tests/grapher.dom.test.js
       - run: node tests/site.dom.test.js
 
@@ -61,6 +63,7 @@ jobs:
     needs: [prep, test]
     runs-on: windows-latest
     steps:
+      - run: git config --global core.autocrlf true     # check files out with Windows line endings (source/build.bat needs them)
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -74,7 +77,7 @@ jobs:
           import os, re, pathlib
           p = pathlib.Path("source/lmath/__init__.py")
           p.write_text(re.sub(r'__version__ = "[^"]*"', '__version__ = "%s"' % os.environ["VER"], p.read_text(encoding="utf-8")), encoding="utf-8")
-      - run: python build.py            # runs build.bat: portable zip + Inno Setup installer
+      - run: python build.py            # runs source/build.bat: portable zip + Inno Setup installer
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -98,7 +101,7 @@ jobs:
           p = pathlib.Path("source/lmath/__init__.py")
           p.write_text(re.sub(r'__version__ = "[^"]*"', '__version__ = "%s"' % os.environ["VER"], p.read_text(encoding="utf-8")), encoding="utf-8")
       - run: brew install create-dmg || true     # nicer disk-image window; build.sh falls back to a plain one without it
-      - run: python build.py            # runs build.sh: lmath.app inside a .dmg
+      - run: python build.py            # runs source/build.sh: lmath.app inside a .dmg
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -109,16 +112,21 @@ jobs:
     needs: [prep, windows, macos]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: releases
           merge-multiple: true
+      - name: Package the remote client
+        run: zip -j "releases/lmath-remote-${{ needs.prep.outputs.version }}.zip" source/remote/lmath_remote.py source/remote/lmath-remote.bat source/remote/lmath-remote.sh
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.prep.outputs.version }}
           name: lmath ${{ needs.prep.outputs.version }}
           target_commitish: ${{ github.sha }}
           files: releases/*
+          body_path: docs/RELEASE_NOTES.md
+          prerelease: ${{ contains(needs.prep.outputs.version, '-') }}
           generate_release_notes: true
 
   pages:
@@ -142,7 +150,7 @@ jobs:
           import os, re, pathlib
           p = pathlib.Path("source/lmath/__init__.py")
           p.write_text(re.sub(r'__version__ = "[^"]*"', '__version__ = "%s"' % os.environ["VER"], p.read_text(encoding="utf-8")), encoding="utf-8")
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements/runtime.txt
       - run: python source/make_web.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

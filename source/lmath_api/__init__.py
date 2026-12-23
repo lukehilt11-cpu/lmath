@@ -5,7 +5,7 @@ lmath_api — an HTTP API for lmath, as a Flask Blueprint you add to an existing
     from lmath_api import api_bp
     app.register_blueprint(api_bp, url_prefix="/cas/api")
 
-See API.md in the repository root for setup on PythonAnywhere and the full request/response format.
+See docs/API.md for setup on PythonAnywhere and the full request/response format.
 """
 
 

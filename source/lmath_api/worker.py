@@ -14,6 +14,8 @@ import time
 
 def main():
     req = json.load(sys.stdin)
+    from lmath import boxes
+    boxes.set_width(req.get("width"))                                  # boxes fit the caller's window
     time.sleep(float(os.environ.get("LMATH_WORKER_SLEEP", "0")))          # test hook for the timeout test
     import lmath.commands  # noqa: F401  (registers every command)
     from lmath import __version__
@@ -37,7 +39,11 @@ def main():
             res = run_structured(ctx, line, output=req.get("output", "structured"))
         except Exception as exc:                                              # never leak a traceback to callers
             res = {"ok": False, "command": None, "input": line, "result": None, "error": {"message": f"Internal error ({type(exc).__name__})."}}
-        if not req.get("graph") and "graph" in res:
+        want = req.get("graph")
+        if want == "html" and res.get("graph"):
+            from lmath.commands.graph import render_html
+            res["graph_html"], res["graph"] = render_html(res["graph"]), None
+        elif not want and "graph" in res:
             res["graph"] = None
         results.append(res)
     ctx.save()

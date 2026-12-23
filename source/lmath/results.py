@@ -184,4 +184,6 @@ def run_structured(ctx, line: str, output: str = "structured") -> dict:
         res["graph"] = graphs[-1] if graphs else None
     if output in ("text", "both"):
         res["text"] = text
+        if graphs:
+            res["graph"] = graphs[-1]
     return res

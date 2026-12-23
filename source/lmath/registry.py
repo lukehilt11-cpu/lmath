@@ -7,9 +7,12 @@ generated from this table, so there is no hand-maintained menu to go stale.
 """
 import difflib
 import re
+
+import sympy as _sympy
 from dataclasses import dataclass, field
 
 from . import parse as P
+from .boxes import say
 from .errors import Cancelled, MathError, UsageError
 
 GROUP_ORDER = ["Basics", "Algebra", "Algebra 1/2 & Pre-Calc", "Functions & Graphs",
@@ -30,6 +33,14 @@ class Command:
     web: bool = True                   # runs in the browser preview?
     hidden: bool = False
 
+
+# Command libraries a student can switch off with `settings`. Basics and Settings are always on.
+LIBRARIES = {
+    "algebra": "Algebra", "algebra2": "Algebra 1/2 & Pre-Calc", "graphs": "Functions & Graphs", "geometry": "Geometry",
+    "conics": "Conic Sections", "trig": "Trig", "calculus": "Calculus", "linalg": "Linear Algebra", "stats": "Statistics",
+    "numtheory": "Number Theory", "science": "Science", "finance": "Finance", "units": "Units", "practice": "Practice",
+}
+_GROUP_TO_LIB = {v: k for k, v in LIBRARIES.items()}
 
 COMMANDS = {}          # name or alias -> Command
 ORDERED = []           # canonical commands in registration order
@@ -110,16 +121,87 @@ def known_names():
     return set(COMMANDS)
 
 
-def suggest(word: str):
-    return difflib.get_close_matches(word.lower(), list(COMMANDS), n=3, cutoff=0.6)
+def library_of(cmd):
+    """The `settings` name of the library a command belongs to (None for always-on commands)."""
+    return _GROUP_TO_LIB.get(cmd.group)
+
+
+def library_commands(key):
+    return [c for c in ORDERED if not c.hidden and library_of(c) == key]
+
+
+def is_off(ctx, cmd) -> bool:
+    lib = library_of(cmd)
+    return bool(lib) and lib in ctx.settings.get("off", [])
+
+
+def off_message(cmd) -> str:
+    lib = library_of(cmd)
+    return f"'{cmd.name}' is in the {lib} library, which is turned off. Turn it back on with:  settings {lib}"
+
+
+def suggest(word: str, ctx=None):
+    names = [n for n, c in COMMANDS.items() if ctx is None or not is_off(ctx, c)]
+    return difflib.get_close_matches(word.lower(), names, n=3, cutoff=0.6)
 
 
 def run_command(ctx, cmd: Command, rest: str):
     cmd.fn(ctx, Args(ctx, rest, cmd))
 
 
+_LABEL = re.compile(r"\s+[A-Za-z°]+$")
+
+
+def _ans_from_blocks(ctx, blocks):
+    """If a command didn't set `ans`, take its one-line answer from the box it printed (when it is a single value)."""
+    try:                                                   # a convenience: it must never break a command
+        from .results import make_result
+        clean = [{k: v for k, v in b.items() if k != "text"} for b in blocks]
+        text = make_result(ctx.last_command, {}, clean, [])
+        if not text or ";" in text or " or " in text or len(text) > 160:
+            return
+        value = text.rsplit(" = ", 1)[1] if " = " in text else (text.split(": ", 1)[1] if ": " in text else text)
+        e = P.parse(_LABEL.sub("", value.strip()), ctx.namespace())
+        if isinstance(e, _sympy.Basic) and (e.is_number or len(e.free_symbols) <= 1):
+            ctx.set_ans(e)
+    except Exception:
+        return
+
+
 def dispatch(ctx, line: str):
-    """Run one line of input. Never raises for student mistakes — prints a friendly message."""
+    """
+    Run one line of input. Never raises for student mistakes — prints a friendly message.
+    Several commands can share a line, separated by && ; each one can use `ans` from the one before.
+    """
+    parts = [p.strip() for p in line.split("&&") if p.strip()]
+    if len(parts) <= 1:
+        _run_one(ctx, parts[0] if parts else line)
+        return
+    for i, part in enumerate(parts, 1):
+        say(f"[{i}/{len(parts)}] {part}")
+        _run_one(ctx, part)
+        if ctx.last_error:
+            say("(stopped: that step didn't work, so the rest of the line wasn't run)")
+            break
+
+
+def _run_one(ctx, line: str):
+    from . import fmt
+    own = fmt._REC is None
+    if own:
+        fmt.start_recording()
+    start, version = len(fmt._REC), ctx.ans_version
+    try:
+        _run_one_inner(ctx, line)
+    finally:
+        blocks = list(fmt._REC[start:])
+        if own:
+            fmt.stop_recording()
+    if not ctx.last_error and ctx.ans_version == version and blocks:
+        _ans_from_blocks(ctx, blocks)
+
+
+def _run_one_inner(ctx, line: str):
     ctx.reserved = set(COMMANDS)
     ctx.last_error = None
     ctx.last_command = None
@@ -129,14 +211,14 @@ def dispatch(ctx, line: str):
 
     def fail(msg, extra=None):
         ctx.last_error = msg
-        print(f"  {msg}")
+        say(f"  {msg}")
         if extra:
-            print(f"  {extra}")
+            say(f"  {extra}")
     try:
         _dispatch(ctx, line)
     except Cancelled:
         ctx.last_error = "cancelled"
-        print("  (cancelled)")
+        say("  (cancelled)")
     except (UsageError, MathError) as e:
         fail(str(e))
     except RecursionError:
@@ -151,6 +233,10 @@ def _dispatch(ctx, line):
     cmd = COMMANDS.get(word.lower()) if word else None
 
     ctx.last_command = cmd.name if cmd else None
+    if cmd and is_off(ctx, cmd):
+        ctx.last_error = off_message(cmd)
+        say("  " + ctx.last_error)
+        return
     # f(x) = ... defines a function, unless the word is really a command
     if ctx.looks_like_def(line) and not (cmd and not re.match(rf"^{word}\s*\(", line)):
         ctx.last_command = "define"
@@ -174,53 +260,55 @@ def _dispatch(ctx, line):
     if word and not rest.strip():
         if word in ctx.fn_src:
             ctx.last_error = f"{word} is a function"
-            print(f"  {word} is a function — use it like {word}(3) or {word}(x), or see it with:  fn {word}")
+            say(f"  {word} is a function — use it like {word}(3) or {word}(x), or see it with:  fn {word}")
             return
         if word.isalpha() and len(word) >= 4 and word not in ctx.vars:
-            close = suggest(word)
+            close = suggest(word, ctx)
             ctx.last_error = f"unknown command '{word}'"
-            print(f"  I don't know '{word}'." + (f" Did you mean: {', '.join(close)}?" if close else " Type 'help' to see what I can do."))
+            say(f"  I don't know '{word}'." + (f" Did you mean: {', '.join(close)}?" if close else " Type 'help' to see what I can do."))
             return
 
     # An unknown first word that looks like a mistyped command (solv x+1=2)
     if word and len(word) >= 3 and word.isalpha() and rest.strip() and not rest.lstrip().startswith(("+", "-", "*", "/", "^", "=", "(", ")", "<", ">")):
-        close = suggest(word)
+        close = suggest(word, ctx)
         if close:
             ctx.last_error = f"unknown command '{word}'"
-            print(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
+            say(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
             return
 
     # Not a command: treat it as math the student typed directly.
     from .commands import algebra
-    if P.split_relation(line):
-        ctx.last_command = "inequality"
-        COMMANDS["inequality"].fn(ctx, Args(ctx, line))
-        return
-    if P.split_equation(line) or ";" in line:
-        ctx.last_command = "solve"
-        print("  (treating this as: solve " + line + ")")
-        COMMANDS["solve"].fn(ctx, Args(ctx, line))
+    if P.split_relation(line) or P.split_equation(line) or ";" in line:
+        target = "inequality" if P.split_relation(line) else "solve"
+        ctx.last_command = target
+        if is_off(ctx, COMMANDS[target]):
+            ctx.last_error = off_message(COMMANDS[target])
+            say("  " + ctx.last_error)
+            return
+        if target == "solve":
+            say("  (treating this as: solve " + line + ")")
+        COMMANDS[target].fn(ctx, Args(ctx, line))
         return
     try:
         ctx.last_command = "calc"
         algebra.do_calc(ctx, line)
     except MathError as e:
         ctx.last_error = str(e)
-        close = suggest(word) if word else []
+        close = suggest(word, ctx) if word else []
         if close and not rest.strip().startswith(("(", "=")):
-            print(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
+            say(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
         elif close and len(word) > 3:
-            print(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
+            say(f"  I don't know the command '{word}'. Did you mean: {', '.join(close)}?")
         else:
-            print(f"  {e}")
-        print("  Type 'help' to see everything I can do.")
+            say(f"  {e}")
+        say("  Type 'help' to see everything I can do.")
 
 
 # ── help ─────────────────────────────────────────────────────────────────
-def grouped():
+def grouped(ctx=None):
     out = {}
     for c in ORDERED:
-        if not c.hidden:
+        if not c.hidden and not (ctx is not None and is_off(ctx, c)):
             out.setdefault(c.group, []).append(c)
     ordered = [(g, out[g]) for g in GROUP_ORDER if g in out]
     ordered += [(g, v) for g, v in out.items() if g not in GROUP_ORDER]

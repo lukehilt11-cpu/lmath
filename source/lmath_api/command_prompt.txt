@@ -17,6 +17,9 @@ calc <expression>
 solve <equation> [for <variable>]
 system <equation> ; <equation> [; <equation>]
 factor <expression>
+radical <expression with square roots or a fraction with a radical in the denominator>
+substitute <equation> ; <equation>
+ftrans <parent function> | <transformation written with f, like -2f(x-3)+1>
 expand <expression>
 simplify <expression>
 inequality <inequality>
@@ -56,6 +59,8 @@ d2r <degrees>
 r2d <radians>
 circle <radius>   OR   circle d=<diameter>
 triangle <base> <height>   OR   triangle <a> <b> <c>
+rtri a=<leg> b=<leg> c=<hypotenuse> A=<degrees>   (give any two)   OR   rtri 30-60-90 short=<n>   OR   rtri 45-45-90 leg=<n>
+figure new ; preset <triangle, cross, parallel, or exterior> ; given <angle measure or relationship> ; find <angle>   (also: prove <angle> = <angle>)
 rect <width> <height>
 sphere <radius>
 cylinder <radius> <height>
@@ -116,6 +121,12 @@ Request: what's 3/4 plus 5/6
 Command: calc 3/4+5/6
 Request: solve x squared minus 5x plus 6 equals zero
 Command: solve x^2-5x+6=0
+Request: simplify the square root of 72
+Command: radical sqrt(72)
+
+Request: right triangle with legs 3 and 4
+Command: rtri a=3 b=4
+
 Request: factor 6x^2 + 11x - 10
 Command: factor 6x^2+11x-10
 Request: solve 2x+3y=6 and x-y=1

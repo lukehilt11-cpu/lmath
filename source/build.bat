@@ -1,10 +1,10 @@
 @echo off
 rem ---------------------------------------------------------------------------
-rem  build.bat — builds lmath for Windows (quiet). Normally run through:  python build.py
-rem  Result: releases\lmath-<version>-setup.exe  and  releases\lmath-<version>-windows.zip
+rem  source\build.bat — builds lmath for Windows (quiet). Normally run through:  python build.py
+rem  Result: releases\lmath-<version>-setup.exe (choose lmath, lmath Remote, or both)  and  releases\lmath-<version>-windows.zip
 rem ---------------------------------------------------------------------------
 setlocal EnableExtensions
-cd /d "%~dp0"
+cd /d "%~dp0.."
 set "PYTHONWARNINGS=ignore"
 set "PIP_DISABLE_PIP_VERSION_CHECK=1"
 
@@ -12,24 +12,28 @@ for /f "delims=" %%v in ('python -c "import sys;sys.path.insert(0,'source');from
 if not defined VER (echo Python was not found. Install Python 3.10 or newer from python.org and try again.& exit /b 1)
 echo Building lmath %VER% for Windows ...
 
-echo [1/5] Installing build tools
+echo [1/6] Installing build tools
 set "PY=python"
-"%PY%" -m pip install -q -r requirements.txt -r requirements-build.txt >nul 2>build_errors.txt || goto :fail
+"%PY%" -m pip install -q -r requirements\runtime.txt -r requirements\build.txt >nul 2>build_errors.txt || goto :fail
 
-echo [2/5] Drawing icons
+echo [2/6] Drawing icons
 "%PY%" source\make_icons.py >nul 2>build_errors.txt || goto :fail
 
-echo [3/5] Packaging the program
+echo [3/6] Packaging lmath
 if exist build rmdir /s /q build
 if exist dist rmdir /s /q dist
 "%PY%" -m PyInstaller --noconfirm --clean --log-level ERROR --distpath dist --workpath build source\lmath.spec >nul 2>build_errors.txt || goto :fail
 if not exist dist\lmath\lmath.exe goto :fail
 
-if not exist releases mkdir releases
-echo [4/5] Making the portable zip
-powershell -NoProfile -Command "Compress-Archive -Force -Path 'dist\lmath' -DestinationPath 'releases\lmath-%VER%-windows.zip'" >nul 2>build_errors.txt || goto :fail
+echo [4/6] Packaging lmath Remote
+"%PY%" -m PyInstaller --noconfirm --clean --log-level ERROR --distpath dist\remote --workpath build\remote source\remote.spec >nul 2>build_errors.txt || goto :fail
+if not exist dist\remote\lmath-remote.exe goto :fail
 
-echo [5/5] Making the installer
+if not exist releases mkdir releases
+echo [5/6] Making the portable zip
+powershell -NoProfile -Command "Compress-Archive -Force -Path 'dist\lmath','dist\remote\lmath-remote.exe' -DestinationPath 'releases\lmath-%VER%-windows.zip'" >nul 2>build_errors.txt || goto :fail
+
+echo [6/6] Making the installer
 call :find_inno
 if not defined ISCC (
   echo       Inno Setup not found - installing it with winget ...

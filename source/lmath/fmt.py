@@ -238,16 +238,13 @@ def record(title, lines, rendered="", meta=None):
         _REC.append(entry)
 
 
-def box(title: str, lines, meta=None) -> None:
-    """Print a framed result box. `lines` may contain multi-line strings."""
+def box(title: str, lines, meta=None, pre: bool = False) -> None:
+    """Print a framed result box (see boxes.py). `pre=True` marks a table whose rows must not be re-wrapped."""
+    from .boxes import render
     flat = []
     for l in lines:
         flat.extend(str(l).split("\n"))
-    w = max([len(title)] + [len(l) for l in flat])
-    parts = ["┌" + "─" * (w + 2) + "┐", "│ " + title.ljust(w) + " │", "├" + "─" * (w + 2) + "┤"]
-    parts += ["│ " + l.ljust(w) + " │" for l in flat]
-    parts.append("└" + "─" * (w + 2) + "┘")
-    rendered = "\n".join(parts) + "\n"
+    rendered = render(title, flat, pre=pre)
     print(rendered, end="")
     record(title, flat, rendered, meta)
 

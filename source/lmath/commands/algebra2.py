@@ -171,7 +171,7 @@ def inequality(ctx, a):
                     for c in chart:
                         s.note(c.strip()) if c.startswith("  ") else s.note(c)
             else:
-                s.step("Split the absolute value into two inequalities and combine the results")
+                _abs_ineq_steps(s, exprs, ops[0], v)
         else:
             s.step("Solve each part and keep only the values that satisfy both")
         s.step("Solution set (interval notation)", set_str(result))
@@ -180,6 +180,43 @@ def inequality(ctx, a):
             s.result(ln.strip("\n")) if False else None
     for ln in number_line(result):
         print(ln)
+
+
+def _abs_ineq_steps(s, exprs, op, v):
+    """|A| < c  →  −c < A < c        |A| > c  →  A < −c  or  A > c   (with the pieces solved)."""
+    l, r = exprs
+    ab, other, flipped = (l, r, False) if isinstance(l, sp.Abs) else (r, l, True) if isinstance(r, sp.Abs) else (None, None, False)
+    if ab is None or other.has(v) or not other.is_number or not ab.args[0].is_polynomial(v) or sp.degree(ab.args[0], v) != 1:
+        s.step("Split the absolute value into two inequalities and combine the results")
+        return
+    inner = ab.args[0]
+    if flipped:                                    # c < |A|  is the same as  |A| > c
+        op = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}[op]
+    sym = {"<": "<", "<=": "≤", ">": ">", ">=": "≥"}
+    c = other
+    less = op in ("<", "<=")
+    if c < 0 or (c == 0 and op in ("<", ">=") and False):
+        s.step("An absolute value is never negative", "so " + ("no value works" if less else "every value works"))
+        return
+    if less:
+        s.step("Less-than: the distance from 0 is small, so A is squeezed between −c and c",
+               f"{mstr(-c)} {sym[op]} {mstr(inner)} {sym[op]} {mstr(c)}")
+        lo = sp.solve_univariate_inequality(sp.Rel(-c, inner, op if op in ('<', '<=') else '<'), v, relational=False) if False else None
+        A, B = inner.coeff(v, 1), inner.coeff(v, 0)
+        lo_v, hi_v = sorted([(-c - B) / A, (c - B) / A])
+        s.step((f"Subtract {mstr(B)}" if B > 0 else f"Add {mstr(-B)}") + (f" and divide by {mstr(A)}" + (" (flip the signs because A < 0)" if A < 0 else "") if A != 1 else ""),
+               f"{mstr(lo_v)} {sym[op]} {v.name} {sym[op]} {mstr(hi_v)}")
+    else:
+        s.step("Greater-than: the distance from 0 is large, so split into TWO inequalities",
+               f"{mstr(inner)} {sym['<' if op == '>' else '<=']} {mstr(-c)}     or     {mstr(inner)} {sym[op]} {mstr(c)}")
+        A, B = inner.coeff(v, 1), inner.coeff(v, 0)
+        p1, p2 = (-c - B) / A, (c - B) / A
+        if A > 0:
+            s.step(f"Solve each one" + (f" (divide by {mstr(A)})" if A != 1 else ""),
+                   f"{v.name} {sym['<' if op == '>' else '<=']} {mstr(p1)}     or     {v.name} {sym[op]} {mstr(p2)}")
+        else:
+            s.step(f"Solve each one (divide by {mstr(A)} — flip the signs)",
+                   f"{v.name} {sym[op]} {mstr(p1)}     or     {v.name} {sym['<' if op == '>' else '<=']} {mstr(p2)}")
 
 
 def _as_inequality(s, v) -> str:
@@ -264,6 +301,7 @@ def slope(ctx, a):
     else:
         m = dy / dx
         b = y1 - m * x1
+        ctx.set_ans(m)
         ctx.emit(slope=value_json(m), intercept=value_json(b), vertical=False, equation=f"y = {mstr(sp.expand(m * X + b))}")
         kind = "rising" if m > 0 else "falling" if m < 0 else "horizontal"
         lines += [f"slope m = rise/run = {mstr(m)}   ({kind})", ""] + line_lines(m, b, (x1, y1))
@@ -581,7 +619,7 @@ def synth(ctx, a):
     box(f"Synthetic division by (x − {mstr(r)})", table + ["",
         f"Quotient:  {mstr(sp.expand(q))}", f"Remainder: {mstr(out[-1])}",
         f"{mstr(poly)} = ({mstr(v - r)})({mstr(sp.expand(q))})" + _plus(out[-1])]
-        + (["So (x − " + mstr(r) + ") is a factor and x = " + mstr(r) + " is a root."] if out[-1] == 0 else []))
+        + (["So (x − " + mstr(r) + ") is a factor and x = " + mstr(r) + " is a root."] if out[-1] == 0 else []), pre=True)
 
 
 @command("remainder", "Algebra 1/2 & Pre-Calc", "remainder <polynomial> <a>",

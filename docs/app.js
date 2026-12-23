@@ -8,7 +8,28 @@
   const host = location.hostname, seg = location.pathname.split('/').filter(Boolean);
   const repoUrl = host.endsWith('.github.io') ? `https://github.com/${host.split('.')[0]}/${seg[0] || host}` : null;
   document.querySelectorAll('[data-repo]').forEach((a) => { if (repoUrl) a.href = repoUrl; else a.style.display = 'none'; });
-  document.querySelectorAll('[data-releases]').forEach((a) => { a.href = repoUrl ? repoUrl + '/releases/latest' : '#download'; });
+  // GitHub's /releases/latest skips pre-releases (a beta would dead-end), so the cards open the full releases page, and when the GitHub
+  // API answers each one points straight at its file in the newest release — a stable one if there is one, otherwise the newest beta.
+  const cards = document.querySelectorAll('[data-releases]');
+  cards.forEach((a) => { a.href = repoUrl ? repoUrl + '/releases' : '#download'; });
+  const note = $('#dl-note');
+  if (repoUrl && window.fetch) {
+    fetch(repoUrl.replace('https://github.com/', 'https://api.github.com/repos/') + '/releases?per_page=10')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        const rel = (list || []).find((x) => !x.draft && !x.prerelease) || (list || []).find((x) => !x.draft);
+        if (!rel) return;
+        cards.forEach((a) => {
+          const hit = (rel.assets || []).find((x) => x.name.toLowerCase().endsWith(a.dataset.asset));
+          a.href = hit ? hit.browser_download_url : rel.html_url;
+        });
+        if (note) {
+          note.textContent = (rel.tag_name || '') + (rel.prerelease ? ' · beta — try it and tell me what looks wrong' : '');
+          note.hidden = false;
+        }
+      })
+      .catch(() => {});
+  }
 
   // ── theme toggle: auto → light → dark ──
   const root = document.documentElement;
@@ -32,9 +53,18 @@
   }
   function setStatus(t) { statusEl.textContent = t; }
 
+  // how many characters fit across the console, so result boxes wrap to the screen
+  function columns() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:13.5px JetBrains Mono, ui-monospace, Menlo, Consolas, monospace';
+    probe.textContent = 'M'.repeat(40); out.appendChild(probe);
+    const w = probe.getBoundingClientRect().width / 40; out.removeChild(probe);
+    return Math.max(34, Math.min(110, Math.floor((out.clientWidth - 34) / (w || 8))));
+  }
+
   function showGraph(payload) {
     const pane = $('#graphpane'); pane.classList.add('has-graph');
-    graphCtl = LmathGraph.mount($('#graph'), payload);
+    graphCtl = payload.kind === 'figure' ? LmathFigure.mount($('#graph'), payload, { run: run }) : LmathGraph.mount($('#graph'), payload);
   }
 
   function run(text) {
@@ -43,7 +73,7 @@
     history.push(text); hpos = history.length;
     add('cmd', 'lmath> ' + text);
     try {
-      const res = JSON.parse(webapi.run(text));
+      const res = JSON.parse(webapi.run(text, columns()));
       if (res.out && res.out.trim()) add('', res.out.replace(/\s+$/, ''));
       if (res.graph) showGraph(res.graph);
     } catch (e) {
@@ -76,6 +106,7 @@
   // ── command cheat sheet (pre-built at publish time, so it shows instantly) ──
   fetch('assets/catalog.json').then((r) => r.json()).then((cat) => {
     $('#ver').textContent = 'v' + cat.version;
+    if (/-/.test(cat.version)) { const t = $('#beta-tag'); if (t) t.hidden = false; }
     const box = $('#catalog');
     cat.groups.forEach((g) => {
       const sec = document.createElement('div'); sec.className = 'group';
